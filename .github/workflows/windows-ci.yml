@@ -1,8 +1,6 @@
 name: windows-ci
 
 on:
-  push:
-    branches: [windows-native-support]
   pull_request:
     branches: [main]
   workflow_dispatch:
