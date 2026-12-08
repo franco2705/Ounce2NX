@@ -1553,7 +1553,7 @@ def main():
 
     if opts.pack:
         os.makedirs(os.path.dirname(os.path.abspath(opts.pack)), exist_ok=True)
-        cmd = [sys.executable, "-I", SHPACK]
+        cmd = [sys.executable, "-I", "-X", "utf8", SHPACK]
         if opts.part_mib:
             cmd += ["--part-mib", opts.part_mib]
         if opts.fix_pack:
