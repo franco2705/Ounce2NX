@@ -704,6 +704,7 @@ def build_switch_runtime(force=False):
                 "done\n"
                 f'exec "{msys_path(sys.executable)}" "${{args[@]}}"\n'
             )
+        os.chmod(sh_py3, 0o755)
     if not os.path.isfile(os.path.join(dkp, "msys2", "usr", "bin", "patch.exe")):
         py_patch = os.path.join(shim_dir, "o2n_patch.py")
         with open(py_patch, "w", encoding="utf-8", newline="\n") as f:
@@ -744,6 +745,7 @@ def build_switch_runtime(force=False):
         sh_patch = os.path.join(shim_dir, "patch")
         with open(sh_patch, "w", encoding="utf-8", newline="\n") as f:
             f.write(f'#!/usr/bin/env bash\nexec "{msys_path(sys.executable)}" "{msys_path(py_patch)}" "$@"\n')
+        os.chmod(sh_patch, 0o755)
     extra_bin = msys_path(shim_dir) + ":"
 
     cmd = (
