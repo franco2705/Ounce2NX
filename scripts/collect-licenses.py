@@ -264,9 +264,9 @@ def check_extracts():
             if not os.path.isfile(full):
                 continue
             with open(full, "rb") as f:
-                source = f.read().replace(b"\\r\\n", b"\\n").replace(b"\\r", b"\\n")
+                source = f.read().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
             with open(os.path.join(ROOT, *LIC.split("/"), name), "rb") as f:
-                text = f.read().replace(b"\\r\\n", b"\\n").replace(b"\\r", b"\\n")
+                text = f.read().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
             lines = source.splitlines(keepends=True)
             if b"".join(lines[first - 1:last]) != text:
                 die("third_party/licenses/%s is no longer lines %d-%d of %s: copy them again"
