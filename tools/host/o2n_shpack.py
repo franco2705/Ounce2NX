@@ -560,7 +560,7 @@ def main():
     main_pack = os.path.basename(out) != FIX_NAME
     chosen = {}
     for p in pairs:
-        dk, meta = p.split(":", 1)
+        dk, meta = split_pair(p)
         for name in sorted(os.listdir(dk)):
             if not name.endswith(".dksh"):
                 continue
