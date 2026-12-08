@@ -1370,7 +1370,7 @@ def stream(argv, env, step):
     last = 0.0
     p = subprocess.Popen(argv, cwd=REPO, env=env, stdin=subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                         errors="replace")
+                         errors="replace", **popen_kwargs())
     for line in p.stdout:
         line = redact(line.rstrip())
         if not line:
