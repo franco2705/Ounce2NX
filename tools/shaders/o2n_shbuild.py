@@ -1562,14 +1562,15 @@ def main():
             cmd.append("%s:%s" % (os.path.join(opts.work, "b", "pick"),
                                   os.path.join(opts.work, "b", "glsl")))
         cmd.append("%s:%s" % (os.path.join(opts.work, "dksh"), gd))
-        r = subprocess.call(cmd)
+        r = subprocess.call(cmd, **popen_kwargs())
         if r:
             die("o2n_shpack.py failed (%d)" % r)
         write_uam_record(opts.pack, opts.tools)
     # Everything written to the disk now: a machine that stops soon after
     # (WSL shutting down when its last program ends) would otherwise lose
     # the newest files and leave them empty.
-    os.sync()
+    if hasattr(os, "sync"):
+        os.sync()
     return 0 if tot["ok"] == sum(tot.values()) else 1
 
 
