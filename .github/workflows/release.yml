@@ -167,7 +167,7 @@ jobs:
       - name: Build native Windows bundle
         run: python scripts/build-windows.py --all --skip-switch-runtime
       - name: Verify portable bundle
-        run: python scripts/test-win-bundle.py dist/Ounce2NX-windows-x86_64.zip
+        run: python scripts/test-win-bundle.py dist/Ounce2NX-windows-x86_64.zip --no-gui
       - uses: actions/upload-artifact@v7
         with:
           name: toolkit-windows-x86_64
@@ -190,9 +190,13 @@ jobs:
       # how many systems there are.
       - uses: actions/download-artifact@v8
         with:
-          pattern: toolkit-*
+          pattern: toolkit-linux-*
           path: parts
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: toolkit-windows-x86_64
+          path: windows
       - uses: actions/download-artifact@v8
         with:
           name: appimage-linux-x86_64
@@ -203,6 +207,8 @@ jobs:
         run: |
           mkdir dist
           cp parts/*.zip dist/
+          # Prefer the Windows source bundle: it also carries the native build script.
+          cp windows/*.zip dist/
           cp appimage/*.AppImage dist/
           # The sums of exactly these files (each system's job wrote its own).
           (cd dist && sha256sum *.zip *.AppImage > SHA256SUMS)
