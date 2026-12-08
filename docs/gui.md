@@ -1,7 +1,21 @@
 # The desktop app
 
 The desktop app takes a game from your dump to a title on the console and
-copies everything to the SD card. It runs on Linux, and on Windows in WSL2.
+copies everything to the SD card. It runs natively on Windows (x86-64) and Linux.
+
+## Windows portable bundle
+
+`Ounce2NX-windows-x86_64.zip` is self-contained: unzip it anywhere and open
+`Ounce2NX.exe`. It carries the checkout, prebuilt Windows tools (`o2n-uam.exe`,
+`hacbrewpack.exe`, `npdmtool.exe`, `nacptool.exe`, `o2n-mtp.exe`, `o2n_xlate.exe`
+with its .NET runtime), the Switch runtime/settings app, and an embedded Python
+with `lz4` and `backports.zstd`.
+
+While `portable.txt` sits next to `Ounce2NX.exe`, all settings (`desktop.ini`),
+outputs, shader work files, and temporary files stay under `data/` beside the
+executable rather than `%APPDATA%` / `%LOCALAPPDATA%`. USB cable copying works
+natively via Windows Portable Devices (MTP). Optional: `ffmpeg` on `PATH` for
+re-encoding movies.
 
 ## AppImage
 
@@ -17,7 +31,7 @@ gvfs-mtp (USB copies), and zenity or kdialog for file dialogs (without one,
 paths are typed).
 
 On Windows it runs in WSL2 with Ubuntu. See the
-[README](../README.md#windows-wsl2) for the packages and memory settings.
+[README](../README.md#windows-native-and-wsl2) for the packages and memory settings.
 
 To run a build from source instead: `make gui`, then
 `build/gui/ounce2nx-gui` ([building.md](building.md)).

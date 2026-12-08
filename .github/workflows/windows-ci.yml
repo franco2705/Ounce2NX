@@ -1,0 +1,76 @@
+name: windows-ci
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  switch:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    container: devkitpro/devkita64:latest
+    steps:
+      - name: Host tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git make cmake ninja-build patch ca-certificates \
+            g++ meson python3-mako bison flex
+          need=""
+          for p in deko3d uam; do dkp-pacman -Q "$p" >/dev/null 2>&1 || need="$need $p"; done
+          if [ -n "$need" ]; then dkp-pacman -Sy --noconfirm $need; fi
+      - uses: actions/checkout@v7
+      - name: Build Switch runtime
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          ./scripts/fetch-borealis.sh
+          ./scripts/build-shader-tools.sh --uam-only
+          make app
+          test -f build/o2n-game.elf
+          if grep -aq "built without Ounce2NX's uam" build/o2n-game.elf; then
+            echo "the runtime was built without Ounce2NX's uam" >&2
+            exit 1
+          fi
+          python3 -I scripts/collect-licenses.py --check-runtime-map app/build/game/o2n-game.map
+      - name: Collect Switch artifacts
+        run: |
+          mkdir -p out/build out/external/bin
+          cp build/o2n-game.nso build/Ounce2NX.nro out/build/
+          cp "$DEVKITPRO/tools/bin/npdmtool" "$DEVKITPRO/tools/bin/nacptool" out/external/bin/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: switch
+          path: out/
+          if-no-files-found: error
+
+  windows:
+    needs: switch
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          name: switch
+          path: .
+      - name: Test Windows compatibility
+        run: python -m unittest tests.test_windows_compat tests.test_win_mtp tests.test_windows_packaging -v
+      - name: Build native Windows bundle
+        run: python scripts/build-windows.py --all --skip-switch-runtime
+      - name: Verify portable bundle
+        run: python scripts/test-win-bundle.py dist/Ounce2NX-windows-x86_64.zip --no-gui
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-preview
+          path: dist/
+          if-no-files-found: error
