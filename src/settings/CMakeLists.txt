@@ -39,12 +39,21 @@ if(PLATFORM_SWITCH)
     # -march, -D__SWITCH__ and -mtp=soft.
     set(CMAKE_C_FLAGS "$CACHE{CMAKE_C_FLAGS} ${CMAKE_C_FLAGS}")
     set(CMAKE_CXX_FLAGS "$CACHE{CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS}")
+    # borealis's deko3d renderer includes glm from devkitPro's portlibs: a
+    # glm installed for the host does not reach the Switch compiler.
+    if(NOT EXISTS "${DEVKITPRO}/portlibs/switch/include/glm/vec2.hpp")
+        message(FATAL_ERROR "glm not found under ${DEVKITPRO}/portlibs/switch: "
+            "install the devkitPro package switch-glm")
+    endif()
 endif()
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Read at configure time: a change of version.h configures the build again,
+# so an old build folder does not keep the old version.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${O2N_ROOT}/include/o2n/version.h")
 file(STRINGS "${O2N_ROOT}/include/o2n/version.h" O2N_VERSION_LINE REGEX "O2N_VERSION")
 string(REGEX MATCH "\"([^\"]+)\"" _ "${O2N_VERSION_LINE}")
 set(O2N_VERSION "${CMAKE_MATCH_1}")
@@ -70,7 +79,9 @@ add_library(o2n_common STATIC
     ${O2N_ROOT}/src/common/bisect.c
     ${O2N_ROOT}/src/common/dump.c
     ${O2N_ROOT}/src/common/npdm.c
-    ${O2N_ROOT}/src/common/remove.c)
+    ${O2N_ROOT}/src/common/remove.c
+    ${O2N_ROOT}/src/common/dlc.c
+    ${O2N_ROOT}/src/common/content.c)
 target_include_directories(o2n_common PUBLIC ${O2N_ROOT}/include)
 target_compile_definitions(o2n_common PRIVATE _GNU_SOURCE _FILE_OFFSET_BITS=64)
 target_compile_options(o2n_common PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
