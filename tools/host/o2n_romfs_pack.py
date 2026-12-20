@@ -112,7 +112,7 @@ def up_to_date(out, entries, sizes):
             rec = json.load(f)
     except (OSError, ValueError):
         return False
-    if rec.get("tree") != digest(entries) or rec.get("parts") != sizes:
+    if not isinstance(rec, dict) or rec.get("tree") != digest(entries) or rec.get("parts") != sizes:
         return False
     if not os.path.isfile(os.path.join(out, INDEX)):
         return False
@@ -126,6 +126,16 @@ def build(src, out, log=print, skip=()):
     was written)."""
     if not os.path.isdir(src):
         raise Error("%s is not a folder" % src)
+    # Writing into the input tree would make the output part of the next
+    # scan, and removing an old index could destroy an input file.
+    source = os.path.realpath(src)
+    destination = os.path.realpath(out)
+    try:
+        inside = os.path.commonpath((source, destination)) == source
+    except ValueError:  # Different Windows drives.
+        inside = False
+    if inside:
+        raise Error("the output folder must be outside the source folder")
     entries = tree(src, skip)
     offs, total, sizes = layout(entries)
     if up_to_date(out, entries, sizes):
