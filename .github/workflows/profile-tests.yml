@@ -10,6 +10,7 @@ on:
       - 'src/gui/proc.cpp'
       - 'src/gui/proc.hpp'
       - 'src/common/nso.c'
+      - 'src/common/romfs.c'
       - 'src/common/codec.c'
       - 'src/common/util.c'
       - 'include/o2n/**'
@@ -28,6 +29,7 @@ on:
       - 'src/gui/proc.cpp'
       - 'src/gui/proc.hpp'
       - 'src/common/nso.c'
+      - 'src/common/romfs.c'
       - 'src/common/codec.c'
       - 'src/common/util.c'
       - 'include/o2n/**'
@@ -48,3 +50,4 @@ jobs:
       - run: g++ -std=c++17 -Wall -Wextra -Werror src/gui/json.cpp tests/test_gui_json.cpp -o /tmp/test_gui_json && /tmp/test_gui_json
       - run: g++ -std=c++17 -Wall -Wextra -Werror -pthread src/gui/proc.cpp tests/test_gui_process.cpp -o /tmp/test_gui_process && /tmp/test_gui_process
       - run: gcc -std=gnu11 -Wall -Wextra -Werror -Iinclude src/common/nso.c src/common/codec.c src/common/util.c tests/test_nso.c -o /tmp/test_nso && /tmp/test_nso
+      - run: gcc -std=gnu11 -Wall -Wextra -Werror -Iinclude src/common/romfs.c src/common/util.c tests/test_romfs.c -o /tmp/test_romfs && /tmp/test_romfs
