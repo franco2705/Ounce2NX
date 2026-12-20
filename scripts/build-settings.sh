@@ -32,7 +32,7 @@ if [ "$target" = switch ]; then
         echo "build-settings: missing python3 (required for NRO validation)" >&2
         exit 1
     fi
-    if ! python3 -I -c 'import pathlib, struct' >/dev/null 2>&1; then
+    if ! python3 -I scripts/validate_nro.py --help >/dev/null 2>&1; then
         echo "build-settings: python3 cannot run the NRO validator" >&2
         exit 1
     fi
