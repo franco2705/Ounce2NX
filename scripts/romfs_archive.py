@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Make a verified compressed BACKUP of RomFS. The ZIP is not playable RomFS."""
+import argparse
+import hashlib
+from pathlib import Path
+import zipfile
+
+def sha256(stream):
+    h = hashlib.sha256()
+    while True:
+        block = stream.read(1024 * 1024)
+        if not block:
+            break
+        h.update(block)
+    return h.digest()
+
+def compress_romfs(source, output):
+    source, output = Path(source).resolve(), Path(output).resolve()
+    if not source.is_dir() or source in output.parents or output.parent == source:
+        raise ValueError("RomFS must exist and archive must be outside RomFS")
+    if output.exists():
+        raise FileExistsError(output)
+    entries = sorted(source.rglob("*"))
+    if any(p.is_symlink() for p in entries):
+        raise ValueError("Symlinks are not supported")
+    files = [p for p in entries if p.is_file()]
+    if not files:
+        raise ValueError("RomFS is empty")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED,
+                             compresslevel=6, allowZip64=True) as archive:
+            for p in files:
+                archive.write(p, p.relative_to(source).as_posix())
+        with zipfile.ZipFile(output) as archive:
+            if archive.testzip() is not None:
+                raise IOError("ZIP CRC verification failed")
+            for p in files:
+                with p.open("rb") as original, archive.open(p.relative_to(source).as_posix()) as compressed:
+                    if sha256(original) != sha256(compressed):
+                        raise IOError("SHA-256 verification failed: " + str(p))
+    except BaseException:
+        output.unlink(missing_ok=True)
+        raise
+    return len(files), output.stat().st_size
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("romfs")
+    parser.add_argument("output")
+    args = parser.parse_args()
+    count, size = compress_romfs(args.romfs, args.output)
+    print("Verified", count, "files; archive bytes:", size)
+    print("Backup only: NEVER replace live RomFS with this ZIP.")
+
+if __name__ == "__main__":
+    main()
