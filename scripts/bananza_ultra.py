@@ -62,9 +62,17 @@ def build(source, output, preset):
     resolution, texture = PRESETS[preset]
     for key, value in (("render", resolution), ("dynamic_floor", resolution), ("texture_size", texture)):
         pat = r"(?m)^(" + key + r"[ \t]*=[ \t]*)([^\n#]*?)([ \t]*(?:#.*)?)$"
-        if len(re.findall(pat, profile)) != 1:
+        count = 0
+
+        def replace_setting(match):
+            nonlocal count
+            count += 1
+            return match[1] + value + match[3]
+
+        updated = re.sub(pat, replace_setting, profile)
+        if count != 1:
             raise ValueError("Missing or duplicate setting: " + key)
-        profile = re.sub(pat, lambda m: m[1] + value + m[3], profile)
+        profile = updated
     changes = {"profile.ini": profile}
     for filename, (group, choice) in CHOICES.items():
         path = source / "patches" / filename
