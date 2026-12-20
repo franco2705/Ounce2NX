@@ -33,6 +33,16 @@ for compiler in aarch64-none-elf-gcc aarch64-none-elf-g++; do
         fail "devkitA64 compiler has unexpected target ($target): $compiler"
     fi
 done
+# A compiler can report the correct target yet lack a working assembler.
+# Compile tiny translation units before fetching dependencies.
+if ! printf 'int o2n_probe(void) { return 0; }\n' |
+    "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gcc" -x c -c -o /dev/null - >/dev/null 2>&1; then
+    fail "devkitA64 C compiler cannot compile an ARM64 object"
+fi
+if ! printf 'int o2n_probe() { return 0; }\n' |
+    "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-g++" -x c++ -c -o /dev/null - >/dev/null 2>&1; then
+    fail "devkitA64 C++ compiler cannot compile an ARM64 object"
+fi
 if [ ! -d "$DEVKITPRO/libnx" ]; then
     fail "libnx not found under $DEVKITPRO"
 fi
