@@ -364,12 +364,9 @@ void o2n_sha256_update(O2nSha256 *c, const void *data, size_t len)
 void o2n_sha256_final(O2nSha256 *c, uint8_t out[32])
 {
     uint64_t bits = c->total * 8;
-    uint8_t pad = 0x80;
-    o2n_sha256_update(c, &pad, 1);
-    uint8_t zero = 0;
-    while (c->fill != 56) {
-        o2n_sha256_update(c, &zero, 1);
-    }
+    static const uint8_t padding[64] = {0x80};
+    size_t pad_len = c->fill < 56 ? 56 - c->fill : 120 - c->fill;
+    o2n_sha256_update(c, padding, pad_len);
     uint8_t len[8];
     for (int i = 0; i < 8; i++) {
         len[i] = (uint8_t)(bits >> (56 - 8 * i));
