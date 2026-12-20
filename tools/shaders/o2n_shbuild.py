@@ -1473,7 +1473,8 @@ def compile_all(opts, comp, todo):
         # for different stages can produce different machine code.
         groups[(hashlib.sha1(data).hexdigest(), j["stage"],
                 opts.maxregs.get(j["key"], 0))].append(j)
-    reps = sorted((g[0] for g in groups.values()), key=lambda j: -size[j["key"]])
+    ordered_groups = sorted(groups.values(), key=lambda g: -size[g[0]["key"]])
+    reps = [g[0] for g in ordered_groups]
     lab = getattr(opts, "label", "")
     print("o2n_shbuild: %s%d shaders, %d distinct GLSL sources (compiled once each; earlier "
           "results with the same source and uam are reused)" % (lab, len(todo), len(reps)),
@@ -1486,9 +1487,21 @@ def compile_all(opts, comp, todo):
     with cf.ThreadPoolExecutor(opts.j) as ex:
         # Saved results first: they take no time, so the time left is
         # judged by the sources uam really compiles.
+        def reuse_group(group):
+            # A previous build may have cached a different member of this
+            # group. Prefer any valid result to starting uam again.
+            for job in group:
+                result = c.reused(job)
+                if result:
+                    return job, result
+            return group[0], None
+
         todo_c = []
-        for j, r in zip(reps, ex.map(c.reused, reps)):
+        for group, (j, r) in zip(ordered_groups, ex.map(reuse_group, ordered_groups)):
             if r:
+                if group[0] is not j:
+                    group.remove(j)
+                    group.insert(0, j)
                 comp[r[0]] = r[1:]
                 done += 1
             else:
