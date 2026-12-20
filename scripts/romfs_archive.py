@@ -24,6 +24,7 @@ def compress_romfs(source, output):
     if any(p.is_symlink() for p in entries):
         raise ValueError("Symlinks are not supported")
     files = [p for p in entries if p.is_file()]
+    empty_dirs = [p for p in entries if p.is_dir() and not any(p.iterdir())]
     if not files:
         raise ValueError("RomFS is empty")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -34,9 +35,15 @@ def compress_romfs(source, output):
             created = True
             for p in files:
                 archive.write(p, p.relative_to(source).as_posix())
+            for p in empty_dirs:
+                archive.writestr(p.relative_to(source).as_posix() + "/", b"")
         with zipfile.ZipFile(output) as archive:
             if archive.testzip() is not None:
                 raise IOError("ZIP CRC verification failed")
+            for p in empty_dirs:
+                name = p.relative_to(source).as_posix() + "/"
+                if name not in archive.namelist() or archive.read(name) != b"":
+                    raise IOError("Empty directory verification failed: " + name)
             for p in files:
                 with p.open("rb") as original, archive.open(p.relative_to(source).as_posix()) as compressed:
                     if sha256(original) != sha256(compressed):
