@@ -112,7 +112,10 @@ def compress_romfs(source, output):
                         finished.st_size, finished.st_mtime_ns, finished.st_ctime_ns
                     ):
                         raise IOError("RomFS source changed during compression: " + str(p))
-                    compressed_identity[p] = (opened.st_dev, opened.st_ino)
+                    compressed_identity[p] = (
+                        finished.st_dev, finished.st_ino, finished.st_size,
+                        finished.st_mtime_ns, finished.st_ctime_ns
+                    )
             for p in empty_dirs:
                 archive.writestr(p.relative_to(source).as_posix() + "/", b"")
         with zipfile.ZipFile(output) as archive:
@@ -139,8 +142,12 @@ def compress_romfs(source, output):
                         before.st_dev, before.st_ino
                     ) != (current.st_dev, current.st_ino) or (
                         before.st_dev, before.st_ino
-                    ) != compressed_identity[p]:
+                    ) != compressed_identity[p][:2]:
                         raise IOError("RomFS source replaced during verification: " + str(p))
+                    if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                        compressed_identity[p][2:]
+                    ):
+                        raise IOError("RomFS source changed between compression and verification: " + str(p))
                     if archive.getinfo(name).file_size != before.st_size:
                         raise IOError("Size verification failed: " + str(p))
                     original_digest = sha256(original)
