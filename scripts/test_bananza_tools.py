@@ -658,10 +658,12 @@ class RomfsArchiveTests(unittest.TestCase):
                 nonlocal opens
                 if Path(path) == member:
                     opens += 1
+                    fd = real_open(path, flags, *args, **kwargs)
                     if opens == 2:
                         replacement = source / "replacement.tmp"
                         replacement.write_bytes(b"original")
                         replacement.replace(member)
+                    return fd
                 return real_open(path, flags, *args, **kwargs)
 
             with mock.patch("romfs_archive.os.open", side_effect=replace_before_verification):
