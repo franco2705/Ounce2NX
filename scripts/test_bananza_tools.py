@@ -363,6 +363,37 @@ class RomfsArchiveTests(unittest.TestCase):
                     compress_romfs(source, output)
             self.assertFalse(output.exists())
 
+    def test_symlink_swap_before_verification_does_not_read_target(self):
+        if not hasattr(os, "O_NOFOLLOW"):
+            self.skipTest("O_NOFOLLOW unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            member = source / "file.bin"
+            member.write_bytes(b"original")
+            outside = root / "private.bin"
+            outside.write_bytes(b"do not verify")
+            output = root / "backup.zip"
+            real_open = os.open
+            opens = 0
+
+            def swap_before_verification(path, flags, *args, **kwargs):
+                nonlocal opens
+                if Path(path) == member:
+                    opens += 1
+                    if opens == 2:
+                        member.unlink()
+                        member.symlink_to(outside)
+                return real_open(path, flags, *args, **kwargs)
+
+            with mock.patch("romfs_archive.os.open", side_effect=swap_before_verification):
+                with self.assertRaises(OSError):
+                    compress_romfs(source, output)
+            self.assertEqual(opens, 2)
+            self.assertFalse(output.exists())
+            self.assertEqual(outside.read_bytes(), b"do not verify")
+
     def test_symlink_swap_before_compression_does_not_read_target(self):
         if not hasattr(os, "O_NOFOLLOW"):
             self.skipTest("O_NOFOLLOW unavailable")
