@@ -89,6 +89,7 @@ class RomfsArchiveTests(unittest.TestCase):
             root = Path(tmp)
             source = root / "romfs"
             (source / "sub").mkdir(parents=True)
+            (source / "empty").mkdir()
             payloads = {"one.bin": b"ABC" * 10000, "sub/two.bin": bytes(range(256)) * 4}
             for name, payload in payloads.items():
                 (source / name).write_bytes(payload)
@@ -98,6 +99,8 @@ class RomfsArchiveTests(unittest.TestCase):
             self.assertGreater(size, 0)
             with zipfile.ZipFile(output) as z:
                 self.assertIsNone(z.testzip())
+                self.assertIn("empty/", z.namelist())
+                self.assertEqual(z.read("empty/"), b"")
                 for name, payload in payloads.items():
                     self.assertEqual(hashlib.sha256(z.read(name)).digest(), hashlib.sha256(payload).digest())
                     self.assertEqual((source / name).read_bytes(), payload)
