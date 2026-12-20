@@ -46,9 +46,16 @@ def tree(src, skip=()):
     """The files and empty folders of src in the runtime's order: [(path
     relative to src, size, date in ns, is a folder)]; files named in skip
     left out (a folder with nothing else counts as empty)."""
+    def walk_error(exc):
+        raise Error("cannot read %s: %s" % (exc.filename or src, exc)) from exc
+
     out = []
-    for dirpath, dirs, names in os.walk(src):
+    for dirpath, dirs, names in os.walk(src, onerror=walk_error):
         dirs.sort()
+        for name in dirs:
+            path = os.path.join(dirpath, name)
+            if os.path.islink(path):
+                raise Error("directory link would be omitted from the pack: %s" % path)
         names = [n for n in names if n not in skip]
         rel_dir = os.path.relpath(dirpath, src).replace(os.sep, "/")
         if not dirs and not names and rel_dir != ".":
