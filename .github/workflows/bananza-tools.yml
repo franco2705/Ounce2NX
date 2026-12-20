@@ -339,5 +339,13 @@ jobs:
         env:
           CC: clang
         run: python scripts/test_nvn_overlap.py
+      - name: Test NVN address bounds and rounding with GCC
+        env:
+          CC: gcc
+        run: python scripts/test_nvn_bounds.py
+      - name: Test NVN address bounds and rounding with Clang
+        env:
+          CC: clang
+        run: python scripts/test_nvn_bounds.py
       - name: Test presets and archive integrity
         run: python scripts/test_bananza_tools.py
