@@ -239,6 +239,34 @@ class RomfsArchiveTests(unittest.TestCase):
                 compress_romfs(source, output)
             self.assertFalse(target.exists())
 
+    def test_symlinked_member_is_rejected_before_creating_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            (source / "valid.bin").write_bytes(b"valid")
+            outside = root / "outside.bin"
+            outside.write_bytes(b"must not be archived")
+            try:
+                (source / "linked.bin").symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable on this platform")
+            output = root / "backup.zip"
+            with self.assertRaisesRegex(ValueError, "Symlinks"):
+                compress_romfs(source, output)
+            self.assertFalse(output.exists())
+            self.assertEqual(outside.read_bytes(), b"must not be archived")
+
+    def test_empty_romfs_is_rejected_without_creating_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            (source / "empty" / "nested").mkdir(parents=True)
+            output = root / "backup.zip"
+            with self.assertRaisesRegex(ValueError, "RomFS is empty"):
+                compress_romfs(source, output)
+            self.assertFalse(output.exists())
+
     def test_nested_empty_directories_survive_backup(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
