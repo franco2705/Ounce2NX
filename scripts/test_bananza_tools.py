@@ -662,6 +662,37 @@ class RomfsArchiveTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual((source / "file.bin").read_bytes(), b"original")
 
+    def test_in_place_edit_between_compression_and_verification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            member = source / "file.bin"
+            member.write_bytes(b"original")
+            output = root / "backup.zip"
+            real_zipfile = zipfile.ZipFile
+            calls = 0
+
+            def edit_between_phases(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    with member.open("r+b") as stream:
+                        stream.write(b"modified")
+                    # Ensure the metadata differs even on coarse clocks.
+                    st = member.stat()
+                    os.utime(member, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
+                return real_zipfile(*args, **kwargs)
+
+            with mock.patch("romfs_archive.zipfile.ZipFile",
+                            side_effect=edit_between_phases):
+                with mock.patch("romfs_archive.sha256",
+                                side_effect=AssertionError("hash must not run")):
+                    with self.assertRaisesRegex(IOError, "source changed between compression and verification"):
+                        compress_romfs(source, output)
+            self.assertEqual(calls, 2)
+            self.assertFalse(output.exists())
+
     def test_same_content_replacement_between_compression_and_verification(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
