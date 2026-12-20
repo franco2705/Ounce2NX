@@ -108,8 +108,14 @@ def compress_romfs(source, output):
                 name = p.relative_to(source).as_posix()
                 # A changed source or truncated archive can be rejected before
                 # reading and hashing the entire member.
-                with p.open("rb") as original, archive.open(name) as compressed:
+                flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                fd = os.open(p, flags)
+                with os.fdopen(fd, "rb") as original, archive.open(name) as compressed:
                     before = os.fstat(original.fileno())
+                    if not stat.S_ISREG(before.st_mode):
+                        raise IOError("RomFS source replaced during verification: " + str(p))
                     if archive.getinfo(name).file_size != before.st_size:
                         raise IOError("Size verification failed: " + str(p))
                     original_digest = sha256(original)
