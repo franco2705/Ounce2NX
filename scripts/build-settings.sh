@@ -37,8 +37,13 @@ switch)
             -DCMAKE_BUILD_TYPE=Release >/dev/null
     fi
     ninja -C "$out" o2n_settings_nro
+    # Publish only a complete NRO; never truncate a previous good build.
     mkdir -p build
-    cp "$out/Ounce2NX.nro" build/Ounce2NX.nro
+    tmp_nro="$(mktemp "build/.Ounce2NX.nro.XXXXXXXX")"
+    trap 'rm -f -- "$tmp_nro"' EXIT
+    cp -- "$out/Ounce2NX.nro" "$tmp_nro"
+    mv -f -- "$tmp_nro" build/Ounce2NX.nro
+    trap - EXIT
     ;;
 desktop)
     out=build/settings-desktop
