@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Compile Python tools
-        run: python -m compileall -q scripts/bananza_ultra.py scripts/romfs_archive.py scripts/test_bananza_tools.py
+        run: python -m compileall -q scripts/bananza_ultra.py scripts/romfs_archive.py scripts/test_bananza_tools.py scripts/test_nvn_overlap.py
       - name: Test NVN overlap arithmetic with host C compiler
         run: python scripts/test_nvn_overlap.py
       - name: Test presets and archive integrity
