@@ -143,6 +143,18 @@ jobs:
                   else:
                       raise AssertionError("accepted non-regular NRO")
           PY
+      - name: Check missing GUI build tools before dependency fetches
+        run: |
+          tools_dir="$(mktemp -d)"
+          trap 'rm -rf "$tools_dir"' EXIT
+          printf '#!/bin/sh\nprintf scripts\n' > "$tools_dir/dirname"
+          chmod +x "$tools_dir/dirname"
+          set +e
+          output="$(PATH="$tools_dir" /bin/bash scripts/build-gui.sh 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 1
+          [[ "$output" == *"build-gui: missing cmake"* ]]
       - name: Reject invalid GUI sanitizer modes before fetching dependencies
         run: |
           set +e
