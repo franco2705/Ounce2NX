@@ -17,6 +17,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class BananzaPresetTests(unittest.TestCase):
+    def test_profile_rejects_fifo_before_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "profile"
+            source.mkdir()
+            fifo = source / "pipe"
+            if not hasattr(os, "mkfifo"):
+                self.skipTest("FIFO creation unavailable")
+            try:
+                os.mkfifo(fifo)
+            except OSError:
+                self.skipTest("FIFO creation not permitted")
+            destination = root / "generated"
+            with self.assertRaisesRegex(ValueError, "Non-regular game profile entry"):
+                build(source, destination, "ultra")
+            self.assertFalse(destination.exists())
+
     def test_presets_are_isolated_and_select_exactly_one_option(self):
         source = ROOT / "games" / "bananza"
         original = (source / "profile.ini").read_bytes()
