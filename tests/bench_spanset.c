@@ -1,5 +1,5 @@
 /* Compare with the previous implementation:
-   git show HEAD^:src/common/spanset.c > /tmp/spanset-before.c
+   git show 47f5374:src/common/spanset.c > /tmp/spanset-before.c
    gcc -O2 -Iinclude /tmp/spanset-before.c tests/bench_spanset.c -o /tmp/span-before
    gcc -O2 -Iinclude src/common/spanset.c tests/bench_spanset.c -o /tmp/span-after
    /tmp/span-before && /tmp/span-after
