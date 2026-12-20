@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import re
 import shutil
+import tempfile
 
 PRESETS = {
     "ultra": ("640x360", "128"),
@@ -49,14 +50,29 @@ def build(source, output, preset):
             raise ValueError("Ambiguous enabled option: " + group)
         text = re.sub(pat, lambda m: m[1] + ("on" if m[2] == choice else "off") + m[4], text)
         changes["patches/" + filename] = text
-    shutil.copytree(source, output, ignore=shutil.ignore_patterns("local.ini", "copied.json", "build", "__pycache__"), symlinks=False)
-    for path, text in changes.items():
-        (output / path).write_text(text, encoding="utf-8")
-    (output / "ULTRA-PRESET.txt").write_text(
-        "Preset: " + preset + "\nResolution: " + resolution +
-        "\nSource unchanged. No guaranteed FPS or stock-clock stability.\n",
-        encoding="utf-8",
-    )
+    # Build in a temporary sibling directory so a failed copy never exposes
+    # an incomplete profile at the requested destination.
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".bananza-staging-", dir=output.parent) as tmp:
+        staged = Path(tmp) / "profile"
+        shutil.copytree(source, staged, ignore=shutil.ignore_patterns(
+            "local.ini", "copied.json", "build", "__pycache__"), symlinks=False)
+        for path, text in changes.items():
+            (staged / path).write_text(text, encoding="utf-8")
+        (staged / "ULTRA-PRESET.txt").write_text(
+            "Preset: " + preset + "\\nResolution: " + resolution +
+            "\\nSource unchanged. No guaranteed FPS or stock-clock stability.\\n",
+            encoding="utf-8",
+        )
+        # An exclusive destination reservation prevents overwriting another
+        # process's files; the reserved directory is removed only if ours.
+        output.mkdir(exist_ok=False)
+        try:
+            for item in staged.iterdir():
+                item.rename(output / item.name)
+        except Exception:
+            shutil.rmtree(output)
+            raise
     return output
 
 def main():
