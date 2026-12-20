@@ -53,7 +53,7 @@ for function_name in ("pkg_flush", "pkg_copy"):
         raise SystemExit(f"missing watched-write function: {function_name}")
     body = source[callsite.end():]
     if function_name == "pkg_flush":
-        if "if (!p || !n ||" not in body.split("uint32_t cnt = pkg_count();", 1)[0]:
+        if "if (!p || !n || off < 0 ||" not in body.split("uint32_t cnt = pkg_count();", 1)[0]:
             raise SystemExit("pkg_flush must skip zero-length writes")
     else:
         if "if (!n)" not in body.split("uint32_t cnt = pkg_count();", 1)[0]:
