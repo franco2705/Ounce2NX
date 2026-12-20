@@ -30,7 +30,11 @@ def open_regular_file(path):
             raise IOError("Not a regular RomFS file: " + str(path))
         return os.fdopen(fd, "rb")
     except BaseException:
-        os.close(fd)
+        # Cleanup must not mask the original validation/opening failure.
+        try:
+            os.close(fd)
+        except OSError:
+            pass
         raise
 
 
