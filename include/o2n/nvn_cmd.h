@@ -207,7 +207,7 @@ typedef struct {
     uint32_t records;
     uint32_t pieces;
     uint32_t links;
-    int bad;            /* 0, or why the walk stopped: 1 bad entry, 2 bad record, 3 too long */
+    int bad;            /* 0, or why the walk stopped: 1 bad entry, 2 bad record, 3 cyclic or too long */
     uint64_t bad_at;    /* address of the bad entry or record */
 } O2nNvnWalk;
 
@@ -254,6 +254,11 @@ o2n_nvn_cmd_walk_inline(uint64_t handle, O2nNvnRecFn fn, void *ctx, O2nNvnWalk *
         const uint8_t *addr = (const uint8_t *)(uintptr_t)((v & O2N_NVN_CTL_ADDR_MASK) << 3);
         if (kind == O2N_NVN_CTL_LINK) {
             w.links++;
+            if (addr == (const uint8_t *)e) {
+                w.bad = 3;
+                w.bad_at = (uint64_t)(uintptr_t)e;
+                break;
+            }
             e = (const uint64_t *)addr;
             continue;
         }
@@ -327,6 +332,11 @@ o2n_nvn_cmd_walk_win_inline(uint64_t handle, O2nNvnRecFn fn, void *ctx, uint8_t 
         const uint8_t *addr = (const uint8_t *)(uintptr_t)((v & O2N_NVN_CTL_ADDR_MASK) << 3);
         if (kind == O2N_NVN_CTL_LINK) {
             w.links++;
+            if (addr == (const uint8_t *)e) {
+                w.bad = 3;
+                w.bad_at = (uint64_t)(uintptr_t)e;
+                break;
+            }
             e = (const uint64_t *)addr;
             continue;
         }
