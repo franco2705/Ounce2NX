@@ -42,13 +42,25 @@ void o2n_memset(void *dst, int value, size_t n)
 {
     uint8_t *d = (uint8_t *)dst;
     uint8_t v = (uint8_t)value;
-    if (((uintptr_t)d & 7) == 0) {
-        uint64_t w = v * 0x0101010101010101ULL;
-        while (n >= 8) {
-            *(uint64_t *)(void *)d = w;
-            d += 8;
-            n -= 8;
-        }
+    /* Align once so even an unaligned destination can use word stores. */
+    while (n && ((uintptr_t)d & 7)) {
+        *d++ = v;
+        n--;
+    }
+    uint64_t word = v * 0x0101010101010101ULL;
+    while (n >= 32) {
+        uint64_t *p = (uint64_t *)(void *)d;
+        p[0] = word;
+        p[1] = word;
+        p[2] = word;
+        p[3] = word;
+        d += 32;
+        n -= 32;
+    }
+    while (n >= 8) {
+        *(uint64_t *)(void *)d = word;
+        d += 8;
+        n -= 8;
     }
     while (n--) {
         *d++ = v;
