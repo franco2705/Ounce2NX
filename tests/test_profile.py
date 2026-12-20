@@ -45,6 +45,14 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(profile.chosen_version(tmp), 123)
                 # Invalid pins fall back to the locally selected version.
 
+    def test_matching_versions_reuses_module_headers(self):
+        ids = {1: [("main", "11" * 8)], 2: [("main", "22" * 8)]}
+        with patch.object(profile, "versions", return_value=[1, 2]), \
+                patch.object(profile, "module_ids", side_effect=lambda _, v: ids[v]), \
+                patch.object(profile, "nso_module_id", return_value=bytes.fromhex("11" * 32)) as read:
+            self.assertEqual(profile.matching_version("profile", "/dump/exefs"), 1)
+            read.assert_called_once_with("/dump/exefs/main")
+
     def test_dump_version_rejects_noncanonical_paths(self):
         self.assertEqual(profile.dump_version("/dump/updates/123/exefs"), 123)
         self.assertEqual(profile.dump_version("/dump/base/exefs"), 0)
