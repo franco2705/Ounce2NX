@@ -416,6 +416,34 @@ class RomfsArchiveTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual(outside.read_bytes(), b"do not verify")
 
+    def test_fifo_swap_before_compression_fails_without_blocking(self):
+        if not hasattr(os, "mkfifo") or not hasattr(os, "O_NONBLOCK"):
+            self.skipTest("Nonblocking FIFO unsupported")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            member = source / "file.bin"
+            member.write_bytes(b"original")
+            output = root / "backup.zip"
+            real_open = os.open
+            swapped = False
+
+            def swap_to_fifo(path, flags, *args, **kwargs):
+                nonlocal swapped
+                if Path(path) == member and not swapped:
+                    swapped = True
+                    member.unlink()
+                    os.mkfifo(member)
+                    self.assertTrue(flags & os.O_NONBLOCK)
+                return real_open(path, flags, *args, **kwargs)
+
+            with mock.patch("romfs_archive.os.open", side_effect=swap_to_fifo):
+                with self.assertRaisesRegex(IOError, "source replaced before compression"):
+                    compress_romfs(source, output)
+            self.assertTrue(swapped)
+            self.assertFalse(output.exists())
+
     def test_symlink_swap_before_compression_does_not_read_target(self):
         if not hasattr(os, "O_NOFOLLOW"):
             self.skipTest("O_NOFOLLOW unavailable")
