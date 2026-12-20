@@ -49,6 +49,29 @@ class BananzaPresetTests(unittest.TestCase):
                 build(source, destination, "ultra")
             self.assertFalse(destination.exists())
 
+    def test_symlinked_source_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            alias = root / "alias"
+            try:
+                alias.symlink_to(ROOT / "games" / "bananza", target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable on this platform")
+            destination = root / "generated"
+            with self.assertRaises(ValueError):
+                build(alias, destination, "ultra")
+            self.assertFalse(destination.exists())
+
+    def test_duplicate_folder_declaration_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "game"
+            source.mkdir()
+            (source / "profile.ini").write_text("folder = bananza\\nfolder = bananza\\n")
+            with self.assertRaises(ValueError):
+                build(source, root / "generated", "ultra")
+            self.assertFalse((root / "generated").exists())
+
     def test_refuse_overwrite_and_nested_destination(self):
         source = ROOT / "games" / "bananza"
         with tempfile.TemporaryDirectory() as tmp:
