@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Generate an opt-in Bananza ultra-low profile in a separate directory."""
+import argparse
+from pathlib import Path
+import re
+import shutil
+
+PRESETS = {
+    "ultra": ("640x360", "128"),
+    "extreme": ("512x288", "128"),
+}
+CHOICES = {
+    "10-texture-cap.ini": ("texcap", "128"),
+    "40-upscaling.ini": ("up", "sharp"),
+    "65-hold-30.ini": ("rate", "game"),
+    "70-shadow.ini": ("shadow", "off"),
+    "75-terrain-lod.ini": ("lod", "lowest"),
+    "80-anti-aliasing.ini": ("aa", "off"),
+}
+
+def build(source, output, preset):
+    source, output = Path(source).resolve(), Path(output).resolve()
+    if source == output or source in output.parents or output in source.parents:
+        raise ValueError("Source and destination must be separate")
+    if output.exists():
+        raise FileExistsError(output)
+    profile = (source / "profile.ini").read_text(encoding="utf-8")
+    if not re.search(r"(?m)^folder\s*=\s*bananza\s*$", profile):
+        raise ValueError("Not a Bananza profile")
+    resolution, texture = PRESETS[preset]
+    for key, value in (("render", resolution), ("dynamic_floor", resolution), ("texture_size", texture)):
+        pat = r"(?m)^(" + key + r"\s*=\s*)([^\n#]*?)(\s*(?:#.*)?)$"
+        if len(re.findall(pat, profile)) != 1:
+            raise ValueError("Missing or duplicate setting: " + key)
+        profile = re.sub(pat, lambda m: m[1] + value + m[3], profile)
+    changes = {"profile.ini": profile}
+    for filename, (group, choice) in CHOICES.items():
+        path = source / "patches" / filename
+        text = path.read_text(encoding="utf-8")
+        pat = r"(?m)^(option\s*=\s*" + group + r":([\w-]+)\s+)(on|off)(\b.*)$"
+        matches = list(re.finditer(pat, text))
+        if not matches or choice not in [m[2] for m in matches]:
+            raise ValueError("Missing option " + group + ":" + choice)
+        if sum(m[3] == "on" for m in matches) != 1:
+            raise ValueError("Ambiguous enabled option: " + group)
+        text = re.sub(pat, lambda m: m[1] + ("on" if m[2] == choice else "off") + m[4], text)
+        changes["patches/" + filename] = text
+    shutil.copytree(source, output, ignore=shutil.ignore_patterns("local.ini", "copied.json", "build", "__pycache__"))
+    for path, text in changes.items():
+        (output / path).write_text(text, encoding="utf-8")
+    (output / "ULTRA-PRESET.txt").write_text(
+        "Preset: " + preset + "\nResolution: " + resolution +
+        "\nSource unchanged. No guaranteed FPS or stock-clock stability.\n",
+        encoding="utf-8",
+    )
+    return output
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--source", default="games/bananza")
+    p.add_argument("--out", required=True)
+    p.add_argument("--preset", choices=PRESETS, default="ultra")
+    a = p.parse_args()
+    print(build(a.source, a.out, a.preset))
+
+if __name__ == "__main__":
+    main()
