@@ -1662,7 +1662,12 @@ static bool raw_probe(const uint8_t *p, uint64_t n, uint64_t from, uint32_t *at,
     if (from > n || n - from < 128) {
         return false;
     }
-    for (uint64_t i = from; i <= n - 128; i += 128) {
+    /* Restrict the loop to offsets that can be represented after +128. */
+    uint64_t last = n - 128;
+    if (last > UINT64_MAX - 128) {
+        last = UINT64_MAX - 128;
+    }
+    for (uint64_t i = from; i <= last; i += 128) {
         /* The probe reads offsets 32..95; its first and last bytes may
            straddle different mapped pages when p is not page-aligned. */
         if (!page_mapped(p + i + 32) || !page_mapped(p + i + 95)) {
