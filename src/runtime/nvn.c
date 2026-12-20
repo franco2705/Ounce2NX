@@ -1604,6 +1604,14 @@ static bool raw_swap(uint8_t *p, uint64_t n)
    part of it changes the signature; 0 if every sample is zero. */
 #define RAW_SIG_SAMPLES 16u
 #define RAW_SIG_BYTES 512u
+/* Shared sample placement for hashing and mapped-page checks.
+   Divide before multiplying so large ranges cannot wrap span * i. */
+static uint64_t raw_sample_offset(uint64_t span, uint64_t i)
+{
+    const uint64_t steps = RAW_SIG_SAMPLES - 1;
+    return ((span / steps) * i + ((span % steps) * i) / steps) & ~127ull;
+}
+
 static uint64_t raw_sig(const uint8_t *p, uint64_t n)
 {
     if (n <= RAW_SIG_SAMPLES * RAW_SIG_BYTES) {
@@ -1611,7 +1619,7 @@ static uint64_t raw_sig(const uint8_t *p, uint64_t n)
     }
     uint64_t h = 0, any = 0, span = n - RAW_SIG_BYTES;
     for (uint64_t i = 0; i < RAW_SIG_SAMPLES; i++) {
-        uint64_t at = (span * i / (RAW_SIG_SAMPLES - 1)) & ~127ull;
+        uint64_t at = raw_sample_offset(span, i);
         uint64_t v = pkg_sig(p + at, RAW_SIG_BYTES);
         any |= v;
         h = (h << 23 | h >> 41) ^ (v + 0x632BE59BD9B4E019ull * (i + 1));
@@ -1635,7 +1643,7 @@ static bool raw_sig_mapped(const uint8_t *p, uint64_t n, uint64_t *out)
     } else {
         uint64_t span = n - RAW_SIG_BYTES;
         for (uint64_t i = 0; i < RAW_SIG_SAMPLES; i++) {
-            uint64_t at = (span * i / (RAW_SIG_SAMPLES - 1)) & ~127ull;
+            uint64_t at = raw_sample_offset(span, i);
             if (!page_mapped(p + at) || !page_mapped(p + at + RAW_SIG_BYTES - 1)) {
                 return false;
             }
