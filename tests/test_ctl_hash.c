@@ -27,7 +27,8 @@ int main(void)
         memcpy(copy, head, sizeof(copy));
         memset(copy + 0x20, 0, 0x10);
         uint64_t hash, idless;
-        o2n_ctl_hashes(head, &hash, &idless);
+        hash = o2n_ctl_hash(head);
+        idless = o2n_ctl_idless(head);
         assert(hash == reference_hash(head, sizeof(head)));
         assert(idless == reference_hash(copy, sizeof(copy)));
     }
