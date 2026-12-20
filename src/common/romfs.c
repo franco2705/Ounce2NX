@@ -398,7 +398,8 @@ const O2nRomfsFile *o2n_romfs_find_file(const O2nRomfsImage *img, const char *co
     return NULL;
 }
 
-bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRomfsSpan *s)
+bool o2n_romfs_span_hint(const O2nRomfsImage *img, uint64_t off, uint64_t len,
+                        uint32_t hint, O2nRomfsSpan *s)
 {
     if (off >= img->size || len == 0) {
         return false;
@@ -413,14 +414,21 @@ bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRom
         s->kind = O2N_ROMFS_SPAN_ZERO;
         end = O2N_ROMFS_PARTITION;
     } else if (off < img->data_end) {
-        /* The last file that starts at or before off. */
-        uint32_t lo = 0, hi = img->file_count;
-        while (lo < hi) {
-            uint32_t mid = lo + (hi - lo) / 2;
-            if (img->files[mid].offset <= off) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
+        uint32_t lo;
+        const O2nRomfsFile *candidate = hint < img->file_count ? &img->files[hint] : NULL;
+        if (candidate && off >= candidate->offset && off - candidate->offset < candidate->size) {
+            lo = hint + 1;
+        } else {
+            /* The last file that starts at or before off. */
+            lo = 0;
+            uint32_t hi = img->file_count;
+            while (lo < hi) {
+                uint32_t mid = lo + (hi - lo) / 2;
+                if (img->files[mid].offset <= off) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
             }
         }
         const O2nRomfsFile *f = lo ? &img->files[lo - 1] : NULL;
@@ -443,6 +451,11 @@ bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRom
     }
     s->len = end - off < len ? end - off : len;
     return true;
+}
+
+bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRomfsSpan *s)
+{
+    return o2n_romfs_span_hint(img, off, len, UINT32_MAX, s);
 }
 
 size_t o2n_romfs_parts_base(const char *name)
