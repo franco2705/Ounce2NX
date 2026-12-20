@@ -7,6 +7,14 @@ trap 'rm -rf "$tmp"' EXIT
 
 cc=${CC:-gcc}
 cxx=${CXX:-g++}
+# Check all common C sources that can be compiled without deko3d.
+# The three NVN backend files require the Switch SDK headers.
+for source in src/common/*.c; do
+    case "$source" in
+        src/common/nvn_fmt.c|src/common/nvn_state.c|src/common/nvn_vmap.c) continue ;;
+    esac
+    "$cc" -std=gnu11 -Wall -Wextra -Werror -Iinclude -fsyntax-only "$source"
+done
 python3 -m unittest discover -s tests -v
 "$cxx" -std=c++17 -Wall -Wextra -Werror src/gui/json.cpp tests/test_gui_json.cpp -o "$tmp/gui_json"
 "$tmp/gui_json"
