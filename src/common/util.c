@@ -252,8 +252,8 @@ int o2n_vsnprintf(char *dst, size_t dstsz, const char *fmt, __builtin_va_list ap
             lng++;
             fmt++;
         }
-        if (*fmt == 'z') {
-            lng = 2;
+        bool size_mod = *fmt == 'z';
+        if (size_mod) {
             fmt++;
         }
         switch (*fmt) {
@@ -265,18 +265,27 @@ int o2n_vsnprintf(char *dst, size_t dstsz, const char *fmt, __builtin_va_list ap
             break;
         case 'd':
         case 'i': {
-            int64_t v = lng ? va_arg(ap, int64_t) : va_arg(ap, int);
+            int64_t v = size_mod ? va_arg(ap, ptrdiff_t)
+                        : lng >= 2 ? va_arg(ap, long long)
+                        : lng == 1 ? va_arg(ap, long)
+                                   : va_arg(ap, int);
             uint64_t mag = v < 0 ? (uint64_t)0 - (uint64_t)v : (uint64_t)v;
             out_num(&o, mag, v < 0 ? '-' : plus ? '+' : 0, 10, false, width, zero, left);
             break;
         }
         case 'u':
-            out_num(&o, lng ? va_arg(ap, uint64_t) : va_arg(ap, unsigned), 0, 10, false,
-                    width, zero, left);
+            out_num(&o, size_mod ? va_arg(ap, size_t)
+                        : lng >= 2 ? va_arg(ap, unsigned long long)
+                        : lng == 1 ? va_arg(ap, unsigned long)
+                                   : va_arg(ap, unsigned),
+                    0, 10, false, width, zero, left);
             break;
         case 'x':
         case 'X':
-            out_num(&o, lng ? va_arg(ap, uint64_t) : va_arg(ap, unsigned), 0, 16,
+            out_num(&o, size_mod ? va_arg(ap, size_t)
+                        : lng >= 2 ? va_arg(ap, unsigned long long)
+                        : lng == 1 ? va_arg(ap, unsigned long)
+                                   : va_arg(ap, unsigned), 0, 16,
                     *fmt == 'X', width, zero, left);
             break;
         case 'p':
