@@ -27,16 +27,22 @@ def compress_romfs(source, output):
         raise ValueError("RomFS must exist and archive must be outside RomFS")
     if output.exists():
         raise FileExistsError(output)
-    # Keep only paths needed for archive writing and verification, rather
-    # than retaining a third list containing every RomFS entry.
+    # Walk each directory once. os.walk provides immediate child names,
+    # avoiding a second directory scan to identify empty leaf directories.
     files, empty_dirs = [], []
-    for p in source.rglob("*"):
-        if p.is_symlink():
-            raise ValueError("Symlinks are not supported")
-        if p.is_file():
-            files.append(p)
-        elif p.is_dir() and not any(p.iterdir()):
-            empty_dirs.append(p)
+    for directory, dirs, names in os.walk(source, followlinks=False):
+        parent = Path(directory)
+        for name in dirs:
+            if (parent / name).is_symlink():
+                raise ValueError("Symlinks are not supported")
+        for name in names:
+            p = parent / name
+            if p.is_symlink():
+                raise ValueError("Symlinks are not supported")
+            if p.is_file():
+                files.append(p)
+        if not dirs and not names and parent != source:
+            empty_dirs.append(parent)
     files.sort()
     empty_dirs.sort()
     if not files:
