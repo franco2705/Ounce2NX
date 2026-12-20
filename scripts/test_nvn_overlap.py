@@ -191,6 +191,8 @@ int main(void) {
         }
         if (pkg_sig(p, n) != pkg_sig(p + 17, n)) return 5;
     }
+    /* Reset bytes written by earlier cases before checking an empty prefix. */
+    for (unsigned j = 0; j < 40; ++j) p[j] = 0;
     /* The sampled prefix is capped at PKG_SAMPLE, including partial tails. */
     p[4095] = 1;
     if (!pkg_sig(p, 4096) || !pkg_sig(p, 4097)) return 6;
