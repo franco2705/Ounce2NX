@@ -7,9 +7,13 @@ on:
       - 'scripts/romfs_archive.py'
       - 'scripts/test_bananza_tools.py'
       - 'scripts/test_nvn_overlap.py'
-      - 'src/runtime/nvn.c'
+      - 'src/runtime/**'
+      - 'src/common/**'
+      - 'app/Makefile'
+      - 'Makefile'
       - 'games/bananza/**'
       - '.github/workflows/bananza-tools.yml'
+  workflow_dispatch:
   pull_request:
     paths:
       - 'scripts/**/*.sh'
@@ -17,7 +21,10 @@ on:
       - 'scripts/romfs_archive.py'
       - 'scripts/test_bananza_tools.py'
       - 'scripts/test_nvn_overlap.py'
-      - 'src/runtime/nvn.c'
+      - 'src/runtime/**'
+      - 'src/common/**'
+      - 'app/Makefile'
+      - 'Makefile'
       - 'games/bananza/**'
       - '.github/workflows/bananza-tools.yml'
 # Tests only read the repository; never grant the workflow write access.
