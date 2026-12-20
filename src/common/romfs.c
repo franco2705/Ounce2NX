@@ -418,6 +418,11 @@ bool o2n_romfs_span_hint(const O2nRomfsImage *img, uint64_t off, uint64_t len,
         const O2nRomfsFile *candidate = hint < img->file_count ? &img->files[hint] : NULL;
         if (candidate && off >= candidate->offset && off - candidate->offset < candidate->size) {
             lo = hint + 1;
+        } else if (candidate && hint + 1 < img->file_count &&
+                   off >= img->files[hint + 1].offset &&
+                   off - img->files[hint + 1].offset < img->files[hint + 1].size) {
+            /* Sequential reads often cross directly into the next file. */
+            lo = hint + 2;
         } else {
             /* The last file that starts at or before off. */
             lo = 0;
