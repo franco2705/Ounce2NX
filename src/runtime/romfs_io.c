@@ -28,6 +28,8 @@ static O2nRomfsServe *g_serves[O2N_ROMFS_IMAGES] = {&g_base};
    (o2n_romfs_io_set_lazy), for o2n_romfs_io_lazy_close. */
 static O2nRomfsLazy *g_base_lazy;
 static uint32_t g_short_logged, g_pad_logged, g_end_logged, g_touched;
+/* Advisory file indices, checked against immutable image bounds on use. */
+static uint32_t g_span_hint[O2N_ROMFS_IMAGES];
 static uint64_t g_reads, g_bytes;
 static uint64_t g_read_ticks, g_read_max; /* time in reads; the longest since asked */
 /* The overlay pack (o2n/romfs.h), base game only: its ranges, its file
@@ -678,7 +680,10 @@ uint32_t o2n_romfs_io_read(void *ctx, uint64_t off, uint64_t addr, uint64_t size
     const O2nRovl *ov = s == &g_base ? __atomic_load_n(&g_ovl, __ATOMIC_ACQUIRE) : NULL;
     while (size) {
         O2nRomfsSpan sp;
-        if (!o2n_romfs_span(img, off, size, &sp)) {
+        uint32_t hint = s->image < O2N_ROMFS_IMAGES
+                            ? __atomic_load_n(&g_span_hint[s->image], __ATOMIC_RELAXED)
+                            : UINT32_MAX;
+        if (!o2n_romfs_span_hint(img, off, size, hint, &sp)) {
             if (__atomic_fetch_add(&g_end_logged, 1, __ATOMIC_RELAXED) < ODD_LOGS) {
                 O2N_ERR("romfs: a read of [0x%lx, +0x%lx) runs past the image end (0x%lx)",
                         (unsigned long)start, (unsigned long)asked, (unsigned long)img->size);
@@ -700,6 +705,9 @@ uint32_t o2n_romfs_io_read(void *ctx, uint64_t off, uint64_t addr, uint64_t size
                          (unsigned long)off, e >= 0 ? name_of(s, (uint32_t)e) : "the header");
             }
         } else {
+            if (s->image < O2N_ROMFS_IMAGES && hint != sp.file) {
+                __atomic_store_n(&g_span_hint[s->image], sp.file, __ATOMIC_RELAXED);
+            }
             uint32_t e = img->files[sp.file].entry;
             count_file(s, img, &sp, last_entry != (int64_t)e);
             last_entry = e;
