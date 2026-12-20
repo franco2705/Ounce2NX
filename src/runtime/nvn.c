@@ -10264,11 +10264,28 @@ uint32_t o2n_nvn_movie_signal(void *p)
     return rpc(&c);
 }
 
+#include "nvn_entry_order.h"
+
+_Static_assert(sizeof(g_entry_order) / sizeof(g_entry_order[0]) ==
+               sizeof(g_entries) / sizeof(g_entries[0]), "stale NVN entry index");
+
 void *o2n_nvn_lookup(const char *name)
 {
-    for (unsigned i = 0; i < sizeof(g_entries) / sizeof(g_entries[0]); i++) {
-        if (o2n_strcmp(g_entries[i].name, name) == 0) {
-            return g_entries[i].fn;
+    if (!name) {
+        return NULL;
+    }
+    size_t lo = 0, hi = sizeof(g_entry_order) / sizeof(g_entry_order[0]);
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        const Entry *entry = &g_entries[g_entry_order[mid]];
+        int cmp = o2n_strcmp(entry->name, name);
+        if (!cmp) {
+            return entry->fn;
+        }
+        if (cmp < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
     return o2n_nvn_state_lookup(name);
