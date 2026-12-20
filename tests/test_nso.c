@@ -7,6 +7,34 @@
 #include <string.h>
 #include <stdlib.h>
 
+static void test_sha256(void)
+{
+    static const uint8_t abc_digest[32] = {
+        0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea,
+        0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23,
+        0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c,
+        0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad
+    };
+    uint8_t digest[32], expected[32], data[256];
+    o2n_sha256("abc", 3, digest);
+    assert(memcmp(digest, abc_digest, sizeof(digest)) == 0);
+    for (unsigned i = 0; i < sizeof(data); i++) data[i] = (uint8_t)i;
+    for (size_t n = 0; n <= sizeof(data); n++) {
+        o2n_sha256(data, n, expected);
+        for (size_t step = 1; step <= 67; step++) {
+            O2nSha256 ctx;
+            o2n_sha256_init(&ctx);
+            for (size_t at = 0; at < n;) {
+                size_t take = n - at < step ? n - at : step;
+                o2n_sha256_update(&ctx, data + at, take);
+                at += take;
+            }
+            o2n_sha256_final(&ctx, digest);
+            assert(memcmp(digest, expected, sizeof(digest)) == 0);
+        }
+    }
+}
+
 static void test_lz4_short_offsets(void)
 {
     for (unsigned off = 1; off < 8; off++) {
@@ -84,6 +112,7 @@ static void test_lz4_compress_capacity(void)
 
 int main(void)
 {
+    test_sha256();
     test_lz4_short_offsets();
     test_lz4_malformed_inputs();
     test_lz4_compress_capacity();
