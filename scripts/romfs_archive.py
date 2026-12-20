@@ -2,6 +2,7 @@
 """Make a verified compressed BACKUP of RomFS. The ZIP is not playable RomFS."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import zipfile
 
@@ -66,10 +67,17 @@ def compress_romfs(source, output):
                 name = p.relative_to(source).as_posix()
                 # A changed source or truncated archive can be rejected before
                 # reading and hashing the entire member.
-                if archive.getinfo(name).file_size != p.stat().st_size:
-                    raise IOError("Size verification failed: " + str(p))
                 with p.open("rb") as original, archive.open(name) as compressed:
-                    if sha256(original) != sha256(compressed):
+                    before = os.fstat(original.fileno())
+                    if archive.getinfo(name).file_size != before.st_size:
+                        raise IOError("Size verification failed: " + str(p))
+                    original_digest = sha256(original)
+                    after = os.fstat(original.fileno())
+                    if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                        after.st_size, after.st_mtime_ns, after.st_ctime_ns
+                    ):
+                        raise IOError("RomFS source changed during verification: " + str(p))
+                    if original_digest != sha256(compressed):
                         raise IOError("SHA-256 verification failed: " + str(p))
     except BaseException:
         if created:
