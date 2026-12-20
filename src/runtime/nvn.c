@@ -1208,7 +1208,16 @@ static uint64_t pkg_sig(const uint8_t *p, uint64_t n)
     uint64_t lim = n < PKG_SAMPLE ? n : PKG_SAMPLE, h = 0, any = 0;
     uint64_t i = 0;
     for (; i + 8 <= lim; i += 8) {
-        uint64_t w = *(const volatile uint64_t *)(p + i);
+        uint64_t w;
+        if (((uintptr_t)(p + i) & 7u) == 0) {
+            w = *(const volatile uint64_t *)(p + i);
+        } else {
+            /* Avoid undefined unaligned 64-bit loads from mapped texture data. */
+            w = 0;
+            for (unsigned j = 0; j < 8; ++j) {
+                w |= (uint64_t)((const volatile uint8_t *)p)[i + j] << (j * 8);
+            }
+        }
         any |= w;
         h = (h << 7 | h >> 57) ^ w;
         h *= 0x9E3779B97F4A7C15ull;
