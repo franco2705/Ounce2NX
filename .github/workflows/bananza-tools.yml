@@ -54,6 +54,18 @@ jobs:
           assert "$(filter-out -std=gnu11,$(CFLAGS))" in cxxflags
           assert "-std=gnu++17" in cxxflags
           PY
+      - name: Check bootstrap ARM64 probes use production CPU flags
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("scripts/bootstrap.sh").read_text()
+          for compiler in ("aarch64-none-elf-gcc", "aarch64-none-elf-g++"):
+              lines = [line for line in script.splitlines() if f'bin/{compiler}" -march=' in line]
+              assert len(lines) == 1, compiler
+              for flag in ("-march=armv8-a", "-mtune=cortex-a57", "-mtp=soft", "-fPIE"):
+                  assert flag in lines[0], (compiler, flag)
+          assert "-std=gnu++17" in next(line for line in script.splitlines() if 'bin/aarch64-none-elf-g++" -march=' in line)
+          PY
       - name: Reject ARM64 compiler that cannot produce object files
         run: |
           fake_sdk="$(mktemp -d)"
