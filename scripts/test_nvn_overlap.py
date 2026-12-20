@@ -168,7 +168,7 @@ sig_program = """#include <stdint.h>
 #define PKG_SAMPLE 4096
 """ + sig_helper + """
 int main(void) {
-    uint64_t aligned[5] = {0, 0, 0, 0, 0};
+    uint64_t aligned[520] = {0};
     uint8_t *p = (uint8_t *)aligned;
     if (pkg_sig(p, 1) != 0 || pkg_sig(p, 15) != 0) return 1;
     for (unsigned n = 1; n < 16; ++n) {
@@ -191,6 +191,14 @@ int main(void) {
         }
         if (pkg_sig(p, n) != pkg_sig(p + 17, n)) return 5;
     }
+    /* The sampled prefix is capped at PKG_SAMPLE, including partial tails. */
+    p[4095] = 1;
+    if (!pkg_sig(p, 4096) || !pkg_sig(p, 4097)) return 6;
+    p[4095] = 0;
+    if (pkg_sig(p, 4096) || pkg_sig(p, 4097)) return 7;
+    p[4096] = 1;
+    if (pkg_sig(p, 4097)) return 8;
+    p[4096] = 0;
     return 0;
 }
 """
