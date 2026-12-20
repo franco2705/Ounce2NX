@@ -1034,7 +1034,7 @@ const uint8_t *o2n_nvn_gpu_to_cpu(uint64_t gpu, uint64_t size)
          i < ptop; i++) {
         NvnPoolHost *h = &g_nvn.pools[i];
         if (h->used && h->cpu && __atomic_load_n(&h->state, __ATOMIC_ACQUIRE) == 1 &&
-            gpu >= h->gpu && gpu - h->gpu + size <= h->size) {
+            gpu >= h->gpu && gpu - h->gpu <= h->size && size <= h->size - (gpu - h->gpu)) {
             return h->cpu + (gpu - h->gpu);
         }
     }
@@ -9235,7 +9235,7 @@ static int32_t dlss_factor(int32_t method)
 
 static int32_t dlss_div(int32_t v, int32_t d)
 {
-    return v > 0 ? (v + d - 1) / d : 0;
+    return v > 0 ? 1 + (v - 1) / d : 0;
 }
 
 static void nvnDlssNetworkBuilderSetDefaults(NvnDlssBuilder *b)
