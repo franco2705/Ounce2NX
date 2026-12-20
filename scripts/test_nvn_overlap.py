@@ -8,12 +8,23 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 source = (ROOT / "src/runtime/nvn.c").read_text()
 match = re.search(
-    r"static bool pkg_ranges_overlap\(uint64_t a, uint64_t a_size, uint64_t b, uint64_t b_size\)\s*\{[^{}]*\}",
+    r"static bool pkg_ranges_overlap\\(uint64_t a, uint64_t a_size, uint64_t b, uint64_t b_size\\)\\s*\\{",
     source,
 )
 if not match:
     raise SystemExit("NVN overlap helper not found; update this test when refactoring")
-helper = match.group(0)
+start = match.start()
+depth = 1
+end = match.end()
+while depth and end < len(source):
+    if source[end] == "{":
+        depth += 1
+    elif source[end] == "}":
+        depth -= 1
+    end += 1
+if depth:
+    raise SystemExit("NVN overlap helper has unbalanced braces")
+helper = source[start:end]
 program = """#include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
