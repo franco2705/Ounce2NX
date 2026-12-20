@@ -9489,10 +9489,18 @@ static bool dlss_rect(const NvnTex *t, int32_t x, int32_t y, int32_t w, int32_t 
 {
     x = x < 0 ? 0 : x;
     y = y < 0 ? 0 : y;
-    w = w > 0 ? w : t->width - x;
-    h = h > 0 ? h : t->height - y;
-    w = x + w > t->width ? t->width - x : w;
-    h = y + h > t->height ? t->height - y : h;
+    /* Compute remaining extents before clamping, without signed addition. */
+    int64_t avail_w = (int64_t)t->width - x;
+    int64_t avail_h = (int64_t)t->height - y;
+    if (avail_w <= 0 || avail_h <= 0) {
+        return false;
+    }
+    if (w <= 0 || w > avail_w) {
+        w = (int32_t)(avail_w > INT32_MAX ? INT32_MAX : avail_w);
+    }
+    if (h <= 0 || h > avail_h) {
+        h = (int32_t)(avail_h > INT32_MAX ? INT32_MAX : avail_h);
+    }
     *r = (NvnCopyRegion){x, y, 0, w, h, 1};
     return w > 0 && h > 0;
 }
