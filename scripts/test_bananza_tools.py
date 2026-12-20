@@ -258,6 +258,24 @@ class RomfsArchiveTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual(outside.read_bytes(), b"must not be archived")
 
+    def test_directory_walk_error_is_not_silently_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            (source / "valid.bin").write_bytes(b"valid")
+            output = root / "backup.zip"
+
+            def failed_walk(path, *, followlinks, onerror):
+                self.assertFalse(followlinks)
+                onerror(PermissionError("directory unreadable"))
+                yield path, [], []
+
+            with mock.patch("romfs_archive.os.walk", side_effect=failed_walk):
+                with self.assertRaisesRegex(PermissionError, "directory unreadable"):
+                    compress_romfs(source, output)
+            self.assertFalse(output.exists())
+
     def test_special_romfs_entry_is_rejected_before_creating_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
