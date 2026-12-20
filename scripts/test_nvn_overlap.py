@@ -28,7 +28,7 @@ helper = source[start:end]
 # Ensure the tested helper remains connected to both production call sites.
 for function_name in ("pkg_flush", "pkg_copy"):
     callsite = re.search(
-        rf"static void {function_name}\\([^)]*\\)\\s*\\{{",
+        rf"static void {function_name}\([^)]*\)\s*\{{",
         source,
     )
     if not callsite:
