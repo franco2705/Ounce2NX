@@ -60,8 +60,8 @@ def build(source, output, preset):
         for path, text in changes.items():
             (staged / path).write_text(text, encoding="utf-8")
         (staged / "ULTRA-PRESET.txt").write_text(
-            "Preset: " + preset + "\\nResolution: " + resolution +
-            "\\nSource unchanged. No guaranteed FPS or stock-clock stability.\\n",
+            "Preset: " + preset + "\nResolution: " + resolution +
+            "\nSource unchanged. No guaranteed FPS or stock-clock stability.\n",
             encoding="utf-8",
         )
         # An exclusive destination reservation prevents overwriting another
