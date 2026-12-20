@@ -15,6 +15,33 @@ import o2n_shbuild as shbuild
 
 
 class ShaderGroupTests(unittest.TestCase):
+    def test_missing_translation_is_scheduled_again(self):
+        with tempfile.TemporaryDirectory() as work:
+            gd = Path(work) / "glsl"
+            gd.mkdir()
+            opts = SimpleNamespace(work=work)
+            (gd / "k.json").write_text("{}")
+            self.assertFalse(shbuild.has_glsl(opts, "k"))
+            (gd / "k.glsl.gz").write_bytes(b"")
+            self.assertFalse(shbuild.has_glsl(opts, "k"))
+            (gd / "k.glsl").write_bytes(b"source")
+            self.assertTrue(shbuild.has_glsl(opts, "k"))
+            self.assertEqual(shbuild.read_glsl(opts, "k"), b"source")
+            (gd / "k.json").write_bytes(b"")
+            self.assertFalse(shbuild.has_glsl(opts, "k"))
+
+    def test_damaged_glsl_archive_is_reported_or_uses_plain_source(self):
+        with tempfile.TemporaryDirectory() as work:
+            gd = Path(work) / "glsl"
+            gd.mkdir()
+            opts = SimpleNamespace(work=work)
+            (gd / "k.glsl.gz").write_bytes(b"broken gzip")
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    shbuild.read_glsl(opts, "k")
+            (gd / "k.glsl").write_bytes(b"source")
+            self.assertEqual(shbuild.read_glsl(opts, "k"), b"source")
+
     def test_cache_checks_stage_and_accepts_legacy_records(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
