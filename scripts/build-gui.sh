@@ -16,6 +16,12 @@ case "${ASAN:-0}" in
 esac
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+for tool in cmake ninja; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "build-gui: missing $tool" >&2
+        exit 1
+    fi
+done
 "$ROOT/scripts/fetch-borealis.sh" >/dev/null
 "$ROOT/scripts/fetch-pfd.sh" >/dev/null
 "$ROOT/scripts/fetch-fonts.sh" >/dev/null
