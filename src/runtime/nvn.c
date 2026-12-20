@@ -1662,10 +1662,15 @@ static bool raw_probe(const uint8_t *p, uint64_t n, uint64_t from, uint32_t *at,
     if (from > n || n - from < 128) {
         return false;
     }
-    /* Restrict the loop to offsets that can be represented after +128. */
+    /* Keep both the 128-byte stride and probe indices representable.
+       A uint32_t probe index uses UINT32_MAX as the no-probe sentinel. */
     uint64_t last = n - 128;
     if (last > UINT64_MAX - 128) {
         last = UINT64_MAX - 128;
+    }
+    const uint64_t max_probe_start = ((uint64_t)RAW_NO_PROBE - 9) * 4;
+    if (last > max_probe_start) {
+        last = max_probe_start;
     }
     for (uint64_t i = from; i <= last; i += 128) {
         /* Probe locations are stored as uint32_t word indices. Stop once
