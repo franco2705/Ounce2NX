@@ -92,6 +92,9 @@ To instrument the portable C tests with AddressSanitizer and UndefinedBehaviorSa
 run `O2N_SANITIZE=1 bash scripts/test-host.sh`. This requires compiler sanitizer
 support. CI runs both configurations.
 
+With GCC, set `O2N_ANALYZE=1` to run GCC's static analyzer on portable
+common C sources. CI also runs this check.
+
 ## Troubleshooting
 
 | Problem | Fix |
