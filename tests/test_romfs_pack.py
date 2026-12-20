@@ -78,6 +78,20 @@ class RomfsPackTests(unittest.TestCase):
             with self.assertRaises(pack.Error):
                 pack.read_index(path)
 
+    def test_corrupt_index_rebuilds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src, out = root / "src", root / "out"
+            src.mkdir()
+            (src / "file").write_bytes(b"abc")
+            pack.build(str(src), str(out), log=lambda _: None)
+            index = out / pack.INDEX
+            original = index.read_bytes()
+            index.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+            self.assertTrue(pack.build(str(src), str(out), log=lambda _: None)[1])
+            self.assertEqual(index.read_bytes(), original)
+            self.assertFalse(pack.build(str(src), str(out), log=lambda _: None)[1])
+
     def test_invalid_record_rebuilds(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
