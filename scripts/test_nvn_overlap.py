@@ -357,6 +357,13 @@ int main(void) {
        beyond the representable final increment, with no memory reads. */
     if (raw_probe(p, UINT64_MAX, UINT64_MAX - 127, &at, &a, &b)) return 16;
     if (raw_probe(p, UINT64_MAX, UINT64_MAX, &at, &a, &b)) return 17;
+    /* A skipped unmapped block must not suppress a later valid probe. */
+    blocked_address = p + 32;
+    if (!raw_probe(p, 256, 0, &at, &a, &b)) return 18;
+    if (at != 40 || a != 11 || b != 13) return 19;
+    blocked_address = p + 95;
+    if (!raw_probe(p, 256, 0, &at, &a, &b)) return 20;
+    if (at != 40 || a != 11 || b != 13) return 21;
     return 0;
 }
 """
