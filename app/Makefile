@@ -63,7 +63,8 @@ CFLAGS      += $(INCLUDE) -D__SWITCH__
 ifneq ($(wildcard $(abspath $(TOPDIR)/../external/bin/o2n-uam)),)
 CFLAGS      += -DO2N_UAM_PATCHED=1
 endif
-CXXFLAGS    := $(CFLAGS) -fno-rtti -fno-exceptions
+# C++ sources must not inherit the C-only -std=gnu11 flag.
+CXXFLAGS    := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu++17 -fno-rtti -fno-exceptions
 ASFLAGS     := -g $(ARCH)
 LDFLAGS     = -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) \
               -Wl,-Map,$(notdir $*.map) $(FRONT_LDFLAGS)
