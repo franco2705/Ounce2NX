@@ -50,6 +50,26 @@ jobs:
             source "$repo/scripts/env.sh"
             test "$O2N_ROOT" = "$repo"
           )
+      - name: Verify environment sourcing preserves shell options
+        run: |
+          repo="$PWD"
+          temp_root="$(mktemp -d)"
+          trap 'rm -rf "$temp_root"' EXIT
+          printf 'O2N_ENV_TEST=ok\n' > "$temp_root/.env"
+          (
+            O2N_ROOT="$temp_root"
+            set +a
+            source "$repo/scripts/env.sh"
+            test "$O2N_ENV_TEST" = ok
+            case $- in *a*) exit 1 ;; esac
+          )
+          (
+            O2N_ROOT="$temp_root"
+            set -a
+            source "$repo/scripts/env.sh"
+            test "$O2N_ENV_TEST" = ok
+            case $- in *a*) ;; *) exit 1 ;; esac
+          )
       - name: Verify public tree excludes private game files and keys
         run: bash scripts/check-public-tree.sh
       - name: Compile Python tools
