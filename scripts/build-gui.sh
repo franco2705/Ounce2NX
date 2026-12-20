@@ -21,6 +21,10 @@ for tool in cmake ninja; do
         echo "build-gui: missing $tool" >&2
         exit 1
     fi
+    if ! "$tool" --version >/dev/null 2>&1; then
+        echo "build-gui: $tool is installed but cannot run" >&2
+        exit 1
+    fi
 done
 "$ROOT/scripts/fetch-borealis.sh" >/dev/null
 "$ROOT/scripts/fetch-pfd.sh" >/dev/null
