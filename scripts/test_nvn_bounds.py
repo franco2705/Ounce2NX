@@ -25,6 +25,10 @@ program = r"""
 #include <assert.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
+#include <limits.h>
+typedef struct { uint32_t width, height; } NvnTex;
+typedef struct { int32_t x, y, z, width, height, depth; } NvnCopyRegion;
 typedef struct {
     int used, state;
     uint64_t gpu, size;
@@ -34,7 +38,7 @@ static struct { NvnPoolHost pools[1]; } g_nvn;
 static int slot;
 static int o2n_nvn_gpu_pool(uint64_t gpu) { (void)gpu; return slot; }
 static uint32_t nvn_pools_top(void) { return 1; }
-""" + function("const uint8_t *o2n_nvn_gpu_to_cpu(") + "\n" + function("static int32_t dlss_div(") + r"""
+""" + function("const uint8_t *o2n_nvn_gpu_to_cpu(") + "\n" + function("static int32_t dlss_div(") + "\n" + function("static bool dlss_rect(") + r"""
 int main(void) {
     uint8_t bytes[16] = {0};
     g_nvn.pools[0] = (NvnPoolHost){1, 1, 1024, sizeof(bytes), bytes};
@@ -53,6 +57,17 @@ int main(void) {
     assert(o2n_nvn_gpu_to_cpu(1024, 1) == bytes);
     g_nvn.pools[0].state = 0;
     assert(!o2n_nvn_gpu_to_cpu(1024, 1));
+    NvnTex tex = {1920, 1080};
+    NvnCopyRegion rect;
+    assert(dlss_rect(&tex, 100, 200, INT32_MAX, INT32_MAX, &rect));
+    assert(rect.x == 100 && rect.y == 200 && rect.width == 1820 && rect.height == 880);
+    assert(dlss_rect(&tex, -1, -2, 0, 0, &rect));
+    assert(rect.x == 0 && rect.y == 0 && rect.width == 1920 && rect.height == 1080);
+    assert(!dlss_rect(&tex, 1920, 0, 1, 1, &rect));
+    assert(!dlss_rect(&tex, INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX, &rect));
+    tex = (NvnTex){UINT32_MAX, UINT32_MAX};
+    assert(dlss_rect(&tex, 0, 0, 0, 0, &rect));
+    assert(rect.width == INT32_MAX && rect.height == INT32_MAX);
     for (int32_t d = 1; d <= 3; ++d) {
         for (int32_t v = -1; v < 100; ++v)
             assert(dlss_div(v, d) == (v > 0 ? (v + d - 1) / d : 0));
