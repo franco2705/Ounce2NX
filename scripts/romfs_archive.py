@@ -72,7 +72,8 @@ def compress_romfs(source, output):
                 observed = p.lstat()
                 if not stat.S_ISREG(observed.st_mode):
                     raise IOError("RomFS source replaced before compression: " + str(p))
-                flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+                flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) |
+                         getattr(os, "O_NONBLOCK", 0))
                 if hasattr(os, "O_NOFOLLOW"):
                     flags |= os.O_NOFOLLOW
                 fd = os.open(p, flags)
@@ -113,7 +114,8 @@ def compress_romfs(source, output):
                 name = p.relative_to(source).as_posix()
                 # A changed source or truncated archive can be rejected before
                 # reading and hashing the entire member.
-                flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+                flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) |
+                         getattr(os, "O_NONBLOCK", 0))
                 if hasattr(os, "O_NOFOLLOW"):
                     flags |= os.O_NOFOLLOW
                 fd = os.open(p, flags)
