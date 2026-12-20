@@ -712,22 +712,11 @@ bool o2n_romfs_start(const char *dir, const char *const *hide, uint32_t nhide)
     return true;
 }
 
-/* The image file of entry e (its size), or NULL. */
-static const O2nRomfsFile *file_of_entry(uint32_t e)
-{
-    for (uint32_t j = 0; j < g_img.file_count; j++) {
-        if (g_img.files[j].entry == e) {
-            return &g_img.files[j];
-        }
-    }
-    return NULL;
-}
-
 /* Whether range r (file entry e) still holds the bytes the pack was made
    over: the file's size and the hash of the range's first bytes. */
-static bool overlay_check(const O2nRovlEntry *r, uint32_t e, uint8_t *buf)
+static bool overlay_check(const O2nRovlEntry *r, const O2nRomfsFile *f, uint8_t *buf)
 {
-    const O2nRomfsFile *f = file_of_entry(e);
+    uint32_t e = f ? f->entry : UINT32_MAX;
     if (!f || f->size != r->file_size) {
         O2N_ERR("romfs: %s: %s is 0x%lx bytes, the pack was made for 0x%lx; its range at "
                 "+0x%lx is left out",
@@ -786,19 +775,14 @@ void o2n_romfs_overlay_start(const char *path)
     uint32_t kept = 0, files = 0, last = UINT32_MAX;
     uint64_t bytes = 0;
     for (int i = 0; i < n; i++) {
-        uint32_t e = UINT32_MAX;
-        for (uint32_t k = 0; k < g_img.file_count && e == UINT32_MAX; k++) {
-            uint32_t ek = g_img.files[k].entry;
-            if (g_names[ek] && strcmp(g_names[ek], ents[i].path) == 0) {
-                e = ek;
-            }
-        }
-        if (e == UINT32_MAX) {
+        const O2nRomfsFile *file = o2n_romfs_find_file(&g_img, g_names, ents[i].path);
+        if (!file) {
             O2N_ERR("romfs: %s names %s, which the RomFS does not have; left out", O2N_ROVL_NAME,
                     ents[i].path);
             continue;
         }
-        if (!overlay_check(&ents[i], e, buf)) {
+        uint32_t e = file->entry;
+        if (!overlay_check(&ents[i], file, buf)) {
             continue;
         }
         /* Sorted by entry, then offset (the pack sorts by path). */
