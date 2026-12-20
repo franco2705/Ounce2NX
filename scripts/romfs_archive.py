@@ -77,7 +77,13 @@ def compress_romfs(source, output):
                         after.st_size, after.st_mtime_ns, after.st_ctime_ns
                     ):
                         raise IOError("RomFS source changed during verification: " + str(p))
-                    if original_digest != sha256(compressed):
+                    compressed_digest = sha256(compressed)
+                    final = os.fstat(original.fileno())
+                    if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                        final.st_size, final.st_mtime_ns, final.st_ctime_ns
+                    ):
+                        raise IOError("RomFS source changed during verification: " + str(p))
+                    if original_digest != compressed_digest:
                         raise IOError("SHA-256 verification failed: " + str(p))
     except BaseException:
         if created:
