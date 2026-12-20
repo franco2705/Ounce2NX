@@ -2,7 +2,7 @@ name: Bananza tools regression
 on:
   push:
     paths:
-      - 'scripts/*.sh'
+      - 'scripts/**/*.sh'
       - 'scripts/bananza_ultra.py'
       - 'scripts/romfs_archive.py'
       - 'scripts/test_bananza_tools.py'
@@ -12,7 +12,7 @@ on:
       - '.github/workflows/bananza-tools.yml'
   pull_request:
     paths:
-      - 'scripts/*.sh'
+      - 'scripts/**/*.sh'
       - 'scripts/bananza_ultra.py'
       - 'scripts/romfs_archive.py'
       - 'scripts/test_bananza_tools.py'
@@ -40,7 +40,7 @@ jobs:
           python-version: '3.12'
       - name: Validate shell script syntax
         run: |
-          find scripts -maxdepth 1 -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
+          find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
       - name: Verify public tree excludes private game files and keys
         run: bash scripts/check-public-tree.sh
       - name: Compile Python tools
