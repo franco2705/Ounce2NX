@@ -1406,14 +1406,14 @@ static bool pkg_ranges_overlap(uint64_t a, uint64_t a_size, uint64_t b, uint64_t
 
 static void pkg_flush(const NvnPool *p, int64_t off, size_t n)
 {
-    if (!p || !n || !__atomic_load_n(&g_pkg_in_pool[p->slot <= NVN_MAX_POOLS ? p->slot : 0],
+    if (!p || !n || off < 0 || !__atomic_load_n(&g_pkg_in_pool[p->slot <= NVN_MAX_POOLS ? p->slot : 0],
                                __ATOMIC_RELAXED)) {
         return;
     }
     uint32_t cnt = pkg_count();
     for (uint32_t i = 0; i < cnt; i++) {
         PkgTrack *e = pkg_entry(i);
-        if (e && e->pool_slot == p->slot && off >= 0 &&
+        if (e && e->pool_slot == p->slot &&
             pkg_ranges_overlap((uint64_t)off, n, e->off, e->size) &&
             !(pkg_mark(e, PKG_FLUSHED) & PKG_FLUSHED) &&
             i < PKG_LOG_FIRST) {
