@@ -34,6 +34,17 @@ class BananzaPresetTests(unittest.TestCase):
                     self.assertTrue(enabled[0].startswith("option = " + group + ":" + selected + " "), filename)
         self.assertEqual(original, (source / "profile.ini").read_bytes())
 
+    def test_invalid_source_does_not_create_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "invalid"
+            source.mkdir()
+            (source / "profile.ini").write_text("folder = bananza\\nrender = 640x360\\n")
+            destination = root / "output"
+            with self.assertRaises((FileNotFoundError, ValueError)):
+                build(source, destination, "ultra")
+            self.assertFalse(destination.exists())
+
     def test_refuse_overwrite_and_nested_destination(self):
         source = ROOT / "games" / "bananza"
         with tempfile.TemporaryDirectory() as tmp:
