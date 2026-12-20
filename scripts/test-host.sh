@@ -47,5 +47,7 @@ fi
 "$tmp/recent"
 "$cc" "${flags[@]}" tests/test_ctl_hash.c -o "$tmp/ctl_hash"
 "$tmp/ctl_hash"
+"$cc" "${flags[@]}" tests/test_vmap_kind.c -o "$tmp/vmap_kind"
+"$tmp/vmap_kind"
 python3 -I scripts/check_bananza_profile.py
 echo "Host regression suite passed."
