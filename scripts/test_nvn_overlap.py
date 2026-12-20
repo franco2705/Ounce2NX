@@ -130,5 +130,6 @@ with tempfile.TemporaryDirectory() as tmp:
     path = pathlib.Path(tmp)
     (path / "test.c").write_text(program)
     subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=undefined", "-fno-sanitize-recover=all",
                     str(path / "test.c"), "-o", str(path / "test")], check=True)
     subprocess.run([str(path / "test")], check=True)
