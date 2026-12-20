@@ -48,7 +48,7 @@ for function_name in ("pkg_flush", "pkg_copy"):
 
 # Zero-length watched writes should return before walking tracked entries.
 for function_name in ("pkg_flush", "pkg_copy"):
-    callsite = re.search(rf"static void {function_name}\\([^)]*\\)\\s*\\{{", source)
+    callsite = re.search(rf"static void {function_name}\([^)]*\)\s*\{{", source)
     if not callsite:
         raise SystemExit(f"missing watched-write function: {function_name}")
     body = source[callsite.end():]
