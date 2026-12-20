@@ -75,6 +75,7 @@ jobs:
             exit 1
           fi
           test "$(cat build/Ounce2NX.nro)" = previous-good
+          test -z "$(find build -maxdepth 1 -name '.Ounce2NX.nro.*' -print -quit)"
           : > app/build/settings-ui/Ounce2NX.nro
           if PATH="$tools_dir:$PATH" bash scripts/build-settings.sh switch; then
             echo "expected empty NRO to fail" >&2
