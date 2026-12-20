@@ -37,6 +37,10 @@ switch)
             -DCMAKE_BUILD_TYPE=Release >/dev/null
     fi
     ninja -C "$out" o2n_settings_nro
+    if [ ! -f "$out/Ounce2NX.nro" ] || [ ! -s "$out/Ounce2NX.nro" ]; then
+        echo "build-settings: generated NRO is missing or empty" >&2
+        exit 1
+    fi
     # Publish only a complete NRO; never truncate a previous good build.
     mkdir -p build
     tmp_nro="$(mktemp "build/.Ounce2NX.nro.XXXXXXXX")"
