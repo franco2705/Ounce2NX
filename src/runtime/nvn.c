@@ -5134,6 +5134,42 @@ static ShaderCacheEnt g_shader_cache[1u << SHADER_CACHE_BITS];
 static O2nSpin g_shader_cache_lock = O2N_SPIN_INIT;
 static uint32_t g_shader_cache_used, g_shader_cache_full;
 
+/* Secondary index for code returned under a different GPU address. Entries
+   and links are protected by g_shader_cache_lock. Zero denotes no link. */
+#define SHADER_CPU_BUCKETS 4096u
+static uint32_t g_shader_cpu_head[SHADER_CPU_BUCKETS];
+static uint32_t g_shader_cpu_next[1u << SHADER_CACHE_BITS];
+
+static uint32_t shader_cpu_bucket(uint64_t cpu)
+{
+    return (uint32_t)((cpu >> 4) ^ (cpu >> 19)) & (SHADER_CPU_BUCKETS - 1);
+}
+
+/* Change an entry's CPU address while holding the cache lock. */
+static void shader_cpu_set(uint32_t i, uint64_t cpu)
+{
+    ShaderCacheEnt *e = &g_shader_cache[i];
+    if (e->cpu == cpu) {
+        return;
+    }
+    if (e->cpu) {
+        uint32_t *link = &g_shader_cpu_head[shader_cpu_bucket(e->cpu)];
+        while (*link && *link != i + 1) {
+            link = &g_shader_cpu_next[*link - 1];
+        }
+        if (*link) {
+            *link = g_shader_cpu_next[i];
+        }
+    }
+    e->cpu = cpu;
+    g_shader_cpu_next[i] = 0;
+    if (cpu) {
+        uint32_t *head = &g_shader_cpu_head[shader_cpu_bucket(cpu)];
+        g_shader_cpu_next[i] = *head;
+        *head = i + 1;
+    }
+}
+
 void o2n_nvn_shader_cache_stats(uint32_t *used, uint32_t *full)
 {
     *used = __atomic_load_n(&g_shader_cache_used, __ATOMIC_RELAXED);
@@ -5168,7 +5204,7 @@ static bool shader_cache(uint64_t data, uint32_t ncode, uint64_t head, uint64_t 
             } else if (insert) {
                 e->used = 1;
                 e->key = *key;
-                e->cpu = cpu;
+                shader_cpu_set(i, cpu);
                 e->same = same;
             } else {
                 *key = e->key;
@@ -5184,7 +5220,7 @@ static bool shader_cache(uint64_t data, uint32_t ncode, uint64_t head, uint64_t 
                 e->ncode = ncode;
                 e->head = head;
                 e->key = *key;
-                e->cpu = cpu;
+                shader_cpu_set(i, cpu);
                 e->same = same;
                 e->used = insert == 2 ? 2 : 1;
                 g_shader_cache_used++;
@@ -5205,19 +5241,24 @@ static bool shader_cache(uint64_t data, uint32_t ncode, uint64_t head, uint64_t 
    archive's variants of one shader share its code, their control sections
    differing only in bytes 0x20..0x2f (an ID). Nothing wrote the code since, so
    it is that entry's code: same compares the control without the ID. Scans the
-   table, which happens only then. */
+   CPU index, which is used only then. */
 static bool shader_cache_by_cpu(uint64_t cpu, uint32_t ncode, uint64_t same, uint64_t *key)
 {
-    bool found = false;
+    uint32_t best = UINT32_MAX;
     o2n_spin_lock(&g_shader_cache_lock);
-    for (uint32_t i = 0; i < (1u << SHADER_CACHE_BITS) && !found; i++) {
-        const ShaderCacheEnt *e = &g_shader_cache[i];
-        if (e->used && e->cpu == cpu && e->ncode == ncode && e->same == same) {
-            *key = e->key;
-            found = true;
+    if (cpu) {
+        for (uint32_t link = g_shader_cpu_head[shader_cpu_bucket(cpu)]; link;
+             link = g_shader_cpu_next[link - 1]) {
+            uint32_t i = link - 1;
+            const ShaderCacheEnt *e = &g_shader_cache[i];
+            if (e->used && e->cpu == cpu && e->ncode == ncode && e->same == same && i < best) {
+                best = i;
+                *key = e->key;
+            }
         }
     }
     o2n_spin_unlock(&g_shader_cache_lock);
+    bool found = best != UINT32_MAX;
     return found;
 }
 
