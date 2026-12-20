@@ -45,5 +45,7 @@ fi
 "$tmp/nvn_walk"
 "$cc" "${flags[@]}" -pthread tests/test_recent.c -o "$tmp/recent"
 "$tmp/recent"
+"$cc" "${flags[@]}" tests/test_ctl_hash.c -o "$tmp/ctl_hash"
+"$tmp/ctl_hash"
 python3 -I scripts/check_bananza_profile.py
 echo "Host regression suite passed."
