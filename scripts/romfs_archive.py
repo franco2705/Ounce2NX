@@ -121,7 +121,10 @@ def compress_romfs(source, output):
                 fd = os.open(p, flags)
                 with os.fdopen(fd, "rb") as original, archive.open(name) as compressed:
                     before = os.fstat(original.fileno())
-                    if not stat.S_ISREG(before.st_mode):
+                    current = p.lstat()
+                    if not stat.S_ISREG(before.st_mode) or not stat.S_ISREG(current.st_mode) or (
+                        before.st_dev, before.st_ino
+                    ) != (current.st_dev, current.st_ino):
                         raise IOError("RomFS source replaced during verification: " + str(p))
                     if archive.getinfo(name).file_size != before.st_size:
                         raise IOError("Size verification failed: " + str(p))
