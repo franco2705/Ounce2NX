@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Generate an opt-in Bananza ultra-low profile in a separate directory."""
 import argparse
+import os
+import stat
 from pathlib import Path
 import re
 import shutil
@@ -34,8 +36,25 @@ def build(source, output, preset):
         raise FileExistsError(output)
     if not source.is_dir():
         raise NotADirectoryError(source)
-    if any(path.is_symlink() for path in source.rglob("*")):
-        raise ValueError("Symlinks are not supported in game profiles")
+    def fail_on_walk_error(error):
+        raise error
+
+    for directory, dirs, names in os.walk(
+        source, followlinks=False, onerror=fail_on_walk_error
+    ):
+        parent = Path(directory)
+        for name in dirs:
+            mode = (parent / name).lstat().st_mode
+            if stat.S_ISLNK(mode):
+                raise ValueError("Symlinks are not supported in game profiles")
+            if not stat.S_ISDIR(mode):
+                raise ValueError("Game profile directory changed during traversal")
+        for name in names:
+            mode = (parent / name).lstat().st_mode
+            if stat.S_ISLNK(mode):
+                raise ValueError("Symlinks are not supported in game profiles")
+            if not stat.S_ISREG(mode):
+                raise ValueError("Non-regular game profile entry is not supported")
     profile = (source / "profile.ini").read_text(encoding="utf-8")
     folders = re.findall(r"(?m)^folder[ \t]*=[ \t]*([^\n#]*?)[ \t]*(?:#.*)?$", profile)
     if len(folders) != 1 or folders[0].strip() != "bananza":
