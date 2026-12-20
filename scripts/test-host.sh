@@ -13,6 +13,10 @@ python3 -m unittest discover -s tests -v
 "$cxx" -std=c++17 -Wall -Wextra -Werror -pthread src/gui/proc.cpp tests/test_gui_process.cpp -o "$tmp/gui_process"
 "$tmp/gui_process"
 flags=(-std=gnu11 -Wall -Wextra -Werror -Iinclude)
+# Optional instrumentation for the portable C tests.
+if [[ ${O2N_SANITIZE:-0} == 1 ]]; then
+    flags+=(-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer)
+fi
 "$cc" "${flags[@]}" src/common/nso.c src/common/codec.c src/common/util.c tests/test_nso.c -o "$tmp/nso"
 "$tmp/nso"
 "$cc" "${flags[@]}" src/common/romfs.c src/common/util.c tests/test_romfs.c -o "$tmp/romfs"
