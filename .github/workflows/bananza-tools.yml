@@ -45,6 +45,7 @@ jobs:
           mkdir -p external/borealis/library app/build/settings-ui build
           touch external/borealis/library/CMakeLists.txt app/build/settings-ui/build.ninja
           printf 'new-build' > app/build/settings-ui/Ounce2NX.nro
+          chmod 644 app/build/settings-ui/Ounce2NX.nro
           printf 'old-build' > build/Ounce2NX.nro
           tools_dir="$(mktemp -d)"
           trap 'rm -rf "$tools_dir"' EXIT
@@ -52,6 +53,7 @@ jobs:
           chmod +x "$tools_dir/ninja"
           PATH="$tools_dir:$PATH" bash scripts/build-settings.sh switch
           test "$(cat build/Ounce2NX.nro)" = new-build
+          test "$(stat -c %a build/Ounce2NX.nro)" = 644
           test -z "$(find build -maxdepth 1 -name '.Ounce2NX.nro.*' -print -quit)"
           printf 'previous-good' > build/Ounce2NX.nro
           rm app/build/settings-ui/Ounce2NX.nro
