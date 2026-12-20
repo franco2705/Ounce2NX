@@ -26,17 +26,20 @@ PREFIX = re.compile(r"^([A-Z]) ([^:]+):( {3})?(.*)$")
 def joined(path):
     """The log's lines with wrapped continuations ("<tag>:   ...") joined to
     the line before when that line has the same tag and is not complete."""
-    out = []
+    pending = None
     with open(path, errors="replace") as f:
         for raw in f:
             line = raw.rstrip("\n")
             m = PREFIX.match(line)
-            if (m and m.group(3) and out and out[-1][0] == m.group(2) and
+            if (m and m.group(3) and pending and pending[0] == m.group(2) and
                     not START.search(line)):
-                out[-1] = (out[-1][0], out[-1][1] + " " + m.group(4))
+                pending = (pending[0], pending[1] + " " + m.group(4))
                 continue
-            out.append((m.group(2) if m else "", line))
-    return [t for _, t in out]
+            if pending:
+                yield pending[1]
+            pending = (m.group(2) if m else "", line)
+    if pending:
+        yield pending[1]
 
 
 # Lines that begin a record even though they start with three spaces.
@@ -104,7 +107,6 @@ def report(path, first=1):
             cur = {"w": "%s-%s" % (m.group(1), m.group(2)), "to": int(m.group(2)),
                    "ms": m.group(3)}
             wins.append(cur)
-            continue
         if cur is None:
             continue
         for key, rx in (("int", INTERVAL), ("by", BYCORE), ("own", OWN), ("fence", FENCE),
@@ -143,7 +145,7 @@ def report(path, first=1):
         out.append("small GPU maps made at once: %d, %d of them refused and made after waiting" %
                    quick)
     if gw is not None:
-        out.append("game threads waited %d x 5 ms for memory (outside4: 286)" % gw)
+        out.append("game threads waited %d x 5 ms for memory" % gw)
     for w in wins:
         if w["to"] < first:
             continue
@@ -168,8 +170,14 @@ def main(argv):
     paths = []
     i = 1
     while i < len(argv):
-        if argv[i] == "--from" and i + 1 < len(argv):
-            first = int(argv[i + 1])
+        if argv[i] == "--from":
+            try:
+                first = int(argv[i + 1])
+                if first < 0:
+                    raise ValueError
+            except (IndexError, ValueError):
+                print("--from requires a nonnegative frame number", file=sys.stderr)
+                return 2
             i += 2
             continue
         paths.append(argv[i])
