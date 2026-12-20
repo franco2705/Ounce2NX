@@ -39,7 +39,7 @@ fi
 "$tmp/config_reset"
 "$cc" "${flags[@]}" src/common/util.c tests/test_util_format.c -o "$tmp/util_format"
 "$tmp/util_format"
-"$cc" "${flags[@]}" src/common/spanset.c tests/test_spanset.c -o "$tmp/spanset"
+"$cc" "${flags[@]}" -pthread src/common/spanset.c tests/test_spanset.c -o "$tmp/spanset"
 "$tmp/spanset"
 "$cc" "${flags[@]}" src/common/nvn_cmd.c src/common/util.c tests/test_nvn_walk.c -o "$tmp/nvn_walk"
 "$tmp/nvn_walk"
