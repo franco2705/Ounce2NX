@@ -41,13 +41,14 @@ switch)
         echo "build-settings: generated NRO is missing or empty" >&2
         exit 1
     fi
-    python3 -I scripts/validate_nro.py "$out/Ounce2NX.nro"
     # Publish only a complete NRO; never truncate a previous good build.
     mkdir -p build
     tmp_nro="$(mktemp "build/.Ounce2NX.nro.XXXXXXXX")"
     trap 'rm -f -- "$tmp_nro"' EXIT
     # mktemp starts with mode 0600; preserve the built artifact's permissions.
     cp -p -- "$out/Ounce2NX.nro" "$tmp_nro"
+    # Validate the exact staged bytes, not a source that may change after checking.
+    python3 -I scripts/validate_nro.py "$tmp_nro"
     mv -f -- "$tmp_nro" build/Ounce2NX.nro
     trap - EXIT
     ;;
