@@ -18,6 +18,8 @@ def compress_romfs(source, output):
     source, output = Path(source), Path(output)
     if source.is_symlink():
         raise ValueError("Symlinked RomFS root is not supported")
+    if output.is_symlink():
+        raise ValueError("Symlinked output path is not supported")
     source, output = source.resolve(), output.resolve()
     if not source.is_dir() or source in output.parents or output.parent == source:
         raise ValueError("RomFS must exist and archive must be outside RomFS")
