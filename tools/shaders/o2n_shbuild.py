@@ -1460,7 +1460,7 @@ class Compiler:
 
 
 def compile_all(opts, comp, todo):
-    """Each distinct GLSL source (and register cap) once, largest first,
+    """Each distinct GLSL source, stage and register cap once, largest first,
     copied to the keys that share it. comp: key -> (rc, err, secs, note)."""
     c = Compiler(opts)
     os.makedirs(os.path.join(opts.work, "tmp"), exist_ok=True)
@@ -1469,7 +1469,10 @@ def compile_all(opts, comp, todo):
     for j in todo:
         data = read_glsl(opts, j["key"])
         size[j["key"]] = len(data)
-        groups[(hashlib.sha1(data).hexdigest(), opts.maxregs.get(j["key"], 0))].append(j)
+        # uam receives the stage separately via -s. Identical text compiled
+        # for different stages can produce different machine code.
+        groups[(hashlib.sha1(data).hexdigest(), j["stage"],
+                opts.maxregs.get(j["key"], 0))].append(j)
     reps = sorted((g[0] for g in groups.values()), key=lambda j: -size[j["key"]])
     lab = getattr(opts, "label", "")
     print("o2n_shbuild: %s%d shaders, %d distinct GLSL sources (compiled once each; earlier "
