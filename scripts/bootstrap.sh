@@ -19,8 +19,16 @@ if [ ! -d "$DEVKITPRO" ]; then
     fail "devkitPro not found at $DEVKITPRO (set DEVKITPRO or install to /opt/devkitpro)"
 fi
 if [ ! -x "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gcc" ]; then
-    fail "devkitA64 not found under $DEVKITPRO"
+    fail "devkitA64 C compiler not found under $DEVKITPRO"
 fi
+if [ ! -x "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-g++" ]; then
+    fail "devkitA64 C++ compiler not found under $DEVKITPRO"
+fi
+for compiler in aarch64-none-elf-gcc aarch64-none-elf-g++; do
+    if ! "$DEVKITPRO/devkitA64/bin/$compiler" -dumpversion >/dev/null 2>&1; then
+        fail "devkitA64 compiler cannot run: $compiler"
+    fi
+done
 if [ ! -d "$DEVKITPRO/libnx" ]; then
     fail "libnx not found under $DEVKITPRO"
 fi
