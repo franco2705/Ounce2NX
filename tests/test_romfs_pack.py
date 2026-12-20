@@ -1,5 +1,6 @@
 """Exercise the host packer with synthetic files only."""
 import importlib.util
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -12,6 +13,24 @@ SPEC.loader.exec_module(pack)
 
 
 class RomfsPackTests(unittest.TestCase):
+    def test_unreadable_directory_is_not_silently_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(pack.os, "scandir", side_effect=PermissionError(13, "denied", tmp)):
+                with self.assertRaises(pack.Error):
+                    pack.tree(tmp)
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "requires symlinks")
+    def test_directory_link_is_not_silently_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "real").mkdir()
+            try:
+                (root / "link").symlink_to(root / "real", target_is_directory=True)
+            except OSError as e:
+                self.skipTest(str(e))
+            with self.assertRaises(pack.Error):
+                pack.tree(tmp)
+
     def test_round_trip_across_parts_and_incremental_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
