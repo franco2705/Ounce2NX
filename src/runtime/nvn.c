@@ -1087,8 +1087,10 @@ static void cache_flush(const NvnPool *p, int64_t off, size_t n)
     if (!h || !h->cpu || !cached || off < 0 || (uint64_t)off >= h->size || !n) {
         return; /* no CPU memory (a virtual pool) or nothing cached */
     }
-    if ((uint64_t)off + n > h->size) {
-        n = (size_t)(h->size - (uint64_t)off);
+    /* Subtraction avoids overflow when a caller requests an enormous range. */
+    uint64_t remaining = h->size - (uint64_t)off;
+    if (n > remaining) {
+        n = (size_t)remaining;
     }
     /* Lazy memory not mapped yet holds nothing to clean, and dc civac there
        faults and maps it: a flush of a large new pool would map all of it
