@@ -643,6 +643,35 @@ class RomfsArchiveTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual((source / "file.bin").read_bytes(), b"original")
 
+    def test_replaced_source_is_rejected_before_verification_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            member = source / "file.bin"
+            member.write_bytes(b"original")
+            output = root / "backup.zip"
+            real_open = os.open
+            opens = 0
+
+            def replace_before_verification(path, flags, *args, **kwargs):
+                nonlocal opens
+                if Path(path) == member:
+                    opens += 1
+                    if opens == 2:
+                        replacement = source / "replacement.tmp"
+                        replacement.write_bytes(b"original")
+                        replacement.replace(member)
+                return real_open(path, flags, *args, **kwargs)
+
+            with mock.patch("romfs_archive.os.open", side_effect=replace_before_verification):
+                with mock.patch("romfs_archive.sha256",
+                                side_effect=AssertionError("hash must not run")):
+                    with self.assertRaisesRegex(IOError, "source replaced during verification"):
+                        compress_romfs(source, output)
+            self.assertEqual(opens, 2)
+            self.assertFalse(output.exists())
+
     def test_source_mutation_during_verification_rejects_backup(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
