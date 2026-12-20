@@ -15,6 +15,19 @@ import o2n_shbuild as shbuild
 
 
 class ShaderGroupTests(unittest.TestCase):
+    def test_image_formats_reads_each_shader_once(self):
+        src = (b"layout (binding = 1, r8) uniform image2D a_i_tcb_48_x; "
+               b"imageLoad(a_i_tcb_48_x, x); "
+               b"layout (binding = 2, r8) uniform image2D b_i_tcb_4A_x; "
+               b"imageLoad(b_i_tcb_4A_x, x);")
+        opts = SimpleNamespace(image_lines=["k 0 0x25", "k 1 0x26"])
+        jobs = [{"key": "k"}]
+        with patch.object(shbuild, "read_glsl", return_value=src) as read:
+            changed, notes = shbuild.image_formats(opts, jobs)
+        read.assert_called_once_with(opts, "k")
+        self.assertEqual(changed, jobs)
+        self.assertEqual(len(notes), 2)
+
     def test_missing_translation_is_scheduled_again(self):
         with tempfile.TemporaryDirectory() as work:
             gd = Path(work) / "glsl"
