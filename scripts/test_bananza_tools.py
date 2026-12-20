@@ -21,6 +21,10 @@ class BananzaPresetTests(unittest.TestCase):
             with self.subTest(preset=preset), tempfile.TemporaryDirectory() as tmp:
                 destination = Path(tmp) / "generated"
                 build(source, destination, preset)
+                manifest = (destination / "ULTRA-PRESET.txt").read_text()
+                self.assertEqual(len(manifest.splitlines()), 3)
+                self.assertEqual(manifest.splitlines()[0], "Preset: " + preset)
+                self.assertEqual(manifest.splitlines()[1], "Resolution: " + resolution)
                 profile = (destination / "profile.ini").read_text()
                 self.assertIn("render = " + resolution, profile)
                 self.assertIn("dynamic_floor = " + resolution, profile)
