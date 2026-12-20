@@ -1081,11 +1081,14 @@ static void cache_flush(const NvnPool *p, int64_t off, size_t n)
        CPU, and memory no block covers is cleaned when one is made (libnx's
        nvMapCreate, and the kernel when it changes the attribute). Unless a
        block stayed cached (g_cached_left). */
-    bool cached = o2n_nvn_pool_cpu_cached(h ? h->flags : 0) ||
-                  (h && (h->flags & NVN_POOL_CPU_CACHED) &&
+    if (!h || !h->cpu || off < 0 || (uint64_t)off >= h->size || !n) {
+        return; /* no CPU memory (a virtual pool) or empty/invalid range */
+    }
+    bool cached = o2n_nvn_pool_cpu_cached(h->flags) ||
+                  ((h->flags & NVN_POOL_CPU_CACHED) &&
                    __atomic_load_n(&g_cached_left, __ATOMIC_RELAXED));
-    if (!h || !h->cpu || !cached || off < 0 || (uint64_t)off >= h->size || !n) {
-        return; /* no CPU memory (a virtual pool) or nothing cached */
+    if (!cached) {
+        return; /* no CPU cache maintenance needed */
     }
     /* Subtraction avoids overflow when a caller requests an enormous range. */
     uint64_t remaining = h->size - (uint64_t)off;
