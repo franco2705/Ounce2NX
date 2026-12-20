@@ -1206,10 +1206,23 @@ static uint64_t pkg_sig(const uint8_t *p, uint64_t n)
         return 0;
     }
     uint64_t lim = n < PKG_SAMPLE ? n : PKG_SAMPLE, h = 0, any = 0;
-    for (uint64_t i = 0; i + 8 <= lim; i += 8) {
+    uint64_t i = 0;
+    for (; i + 8 <= lim; i += 8) {
         uint64_t w = *(const volatile uint64_t *)(p + i);
         any |= w;
         h = (h << 7 | h >> 57) ^ w;
+        h *= 0x9E3779B97F4A7C15ull;
+    }
+    /* Include the final 1-7 bytes: otherwise small textures and trailing
+       changes can be misclassified as all-zero or unchanged. */
+    if (i < lim) {
+        uint64_t tail = 0;
+        unsigned shift = 0;
+        for (; i < lim; ++i, shift += 8) {
+            tail |= (uint64_t)((const volatile uint8_t *)p)[i] << shift;
+        }
+        any |= tail;
+        h = (h << 7 | h >> 57) ^ tail;
         h *= 0x9E3779B97F4A7C15ull;
     }
     return any ? (h ? h : 1) : 0;
