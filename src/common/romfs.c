@@ -370,6 +370,34 @@ out:
     return rc;
 }
 
+const O2nRomfsFile *o2n_romfs_find_file(const O2nRomfsImage *img, const char *const *names,
+                                       const char *path)
+{
+    if (!img || !names || !path) {
+        return NULL;
+    }
+    /* Files are emitted in full-path order by o2n_romfs_build. */
+    uint32_t lo = 0, hi = img->file_count;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        const O2nRomfsFile *f = &img->files[mid];
+        const char *name = names[f->entry];
+        if (!name) {
+            return NULL;
+        }
+        int cmp = strcmp(name, path);
+        if (!cmp) {
+            return f;
+        }
+        if (cmp < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return NULL;
+}
+
 bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRomfsSpan *s)
 {
     if (off >= img->size || len == 0) {
