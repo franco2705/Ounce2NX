@@ -85,6 +85,21 @@ class BananzaPresetTests(unittest.TestCase):
                 build(source, output, "ultra")
             self.assertFalse(output.exists())
 
+    def test_render_setting_must_not_span_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "game"
+            shutil.copytree(ROOT / "games" / "bananza", source)
+            profile = source / "profile.ini"
+            text = profile.read_text(encoding="utf-8")
+            self.assertIn("render = 768x432", text)
+            profile.write_text(text.replace("render = 768x432", "render\\n= 768x432", 1),
+                               encoding="utf-8")
+            output = root / "generated"
+            with self.assertRaisesRegex(ValueError, "render"):
+                build(source, output, "ultra")
+            self.assertFalse(output.exists())
+
     def test_duplicate_folder_declaration_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
