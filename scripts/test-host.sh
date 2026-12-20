@@ -41,5 +41,7 @@ fi
 "$tmp/util_format"
 "$cc" "${flags[@]}" src/common/spanset.c tests/test_spanset.c -o "$tmp/spanset"
 "$tmp/spanset"
+"$cc" "${flags[@]}" tests/test_nvn_walk.c -o "$tmp/nvn_walk"
+"$tmp/nvn_walk"
 python3 -I scripts/check_bananza_profile.py
 echo "Host regression suite passed."
