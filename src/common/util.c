@@ -45,6 +45,19 @@ int o2n_memcmp(const void *a, const void *b, size_t n)
 {
     const uint8_t *x = (const uint8_t *)a;
     const uint8_t *y = (const uint8_t *)b;
+    /* Compare equal words at a time. On a mismatch, inspect bytes in
+       address order to preserve memcmp's ordering on either endianness. */
+    while (n >= 8) {
+        uint64_t u, v;
+        __builtin_memcpy(&u, x, sizeof(u));
+        __builtin_memcpy(&v, y, sizeof(v));
+        if (u != v) {
+            break;
+        }
+        x += 8;
+        y += 8;
+        n -= 8;
+    }
     for (size_t i = 0; i < n; i++) {
         if (x[i] != y[i]) {
             return x[i] < y[i] ? -1 : 1;
