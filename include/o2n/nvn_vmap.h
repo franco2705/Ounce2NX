@@ -110,3 +110,15 @@ uint64_t o2n_copy_extent(int32_t width, int32_t height, int32_t depth, uint32_t 
    and stencil formats, pitch for linear and buffer textures, generic 16Bx2
    for the rest. */
 uint32_t o2n_nvn_dk_kind(uint32_t nvn_format, uint32_t tex_flags, uint32_t target);
+
+/* The caller has checked the page bounds. Zero denotes an unknown kind
+   and cannot establish that a mapping already has the requested kind. */
+static inline bool o2n_vmap_kind_matches(const uint8_t *kinds, uint64_t first,
+                                         uint64_t end, uint8_t kind)
+{
+    if (!kinds || !kind || first >= end) return false;
+    for (uint64_t p = first; p < end; p++) {
+        if (kinds[p] != kind) return false;
+    }
+    return true;
+}
