@@ -47,8 +47,12 @@ def lz4_block(src, size):
         if off >= ml:
             dst += dst[start:start + ml]
         else:
-            for k in range(ml):
-                dst.append(dst[start + k])
+            # An overlapping LZ4 match repeats the preceding offset bytes.
+            # Copy in bulk to avoid a Python iteration per output byte.
+            pattern = dst[start:]
+            repeats, tail = divmod(ml, off)
+            dst += pattern * repeats
+            dst += pattern[:tail]
     if len(dst) != size:
         raise ValueError("LZ4 block of the wrong size")
     return bytes(dst)
