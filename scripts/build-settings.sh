@@ -41,6 +41,7 @@ switch)
         echo "build-settings: generated NRO is missing or empty" >&2
         exit 1
     fi
+    python3 -I scripts/validate_nro.py "$out/Ounce2NX.nro"
     # Publish only a complete NRO; never truncate a previous good build.
     mkdir -p build
     tmp_nro="$(mktemp "build/.Ounce2NX.nro.XXXXXXXX")"
