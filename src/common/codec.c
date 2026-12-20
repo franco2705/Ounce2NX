@@ -288,7 +288,7 @@ static const uint32_t k_sha_k[64] = {
 
 static void sha_block(O2nSha256 *c, const uint8_t *p)
 {
-    uint32_t w[64];
+    uint32_t w[64] = {0};
     for (int i = 0; i < 16; i++) {
         w[i] = ((uint32_t)p[i * 4] << 24) | ((uint32_t)p[i * 4 + 1] << 16) |
                ((uint32_t)p[i * 4 + 2] << 8) | p[i * 4 + 3];
