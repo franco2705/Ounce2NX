@@ -727,7 +727,8 @@ static uint64_t slot_range_addr(uint32_t slot, int64_t off, uint64_t size, bool 
     uint64_t w0 = (uint64_t)off >> NVN_RANGE_SHIFT;
     if (win && w0 < h->nwin) {
         NvnRange *e = __atomic_load_n(&win[w0], __ATOMIC_ACQUIRE);
-        if (e && e->lo <= (uint64_t)off && (uint64_t)off + size <= e->hi) {
+        if (e && e->lo <= (uint64_t)off && (uint64_t)off <= e->hi &&
+            size <= e->hi - (uint64_t)off) {
             return e->gpu + ((uint64_t)off - e->lo);
         }
     }
@@ -758,7 +759,8 @@ static uint64_t slot_data_addr(uint32_t slot, int64_t off, uint64_t size, bool s
     uint64_t w0 = (uint64_t)off >> NVN_RANGE_SHIFT;
     if (win && w0 < h->nwin) {
         NvnRange *e = __atomic_load_n(&win[w0], __ATOMIC_ACQUIRE);
-        if (e && e->lo <= (uint64_t)off && (uint64_t)off + size <= e->hi) {
+        if (e && e->lo <= (uint64_t)off && (uint64_t)off <= e->hi &&
+            size <= e->hi - (uint64_t)off) {
             return e->gpu + ((uint64_t)off - e->lo);
         }
     }
