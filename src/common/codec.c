@@ -37,6 +37,21 @@
         }                                                                      \
     } while (0)
 
+/* Literal input and output are separate buffers. Copy whole words without
+   subtracting pointers belonging to different objects. */
+#define LZ4_LITERALS(op, ip, n)                                                \
+    do {                                                                       \
+        size_t i_ = 0;                                                         \
+        for (; i_ + 8 <= (n); i_ += 8) {                                       \
+            uint64_t v_;                                                       \
+            __builtin_memcpy(&v_, (ip) + i_, 8);                                \
+            __builtin_memcpy((op) + i_, &v_, 8);                               \
+        }                                                                      \
+        for (; i_ < (n); i_++) {                                               \
+            (op)[i_] = (ip)[i_];                                              \
+        }                                                                      \
+    } while (0)
+
 /* Also the lazy heap's chunk decoder (zram.c), which runs in the exception
    entry: general registers only (the faulting thread's SIMD registers are
    resumed as they are) and no library calls. */
@@ -69,7 +84,7 @@ long o2n_lz4_decompress(const uint8_t *src, size_t srclen, uint8_t *dst, size_t 
         if ((size_t)(oend - op) >= lit + 8 && (size_t)(iend - ip) >= lit + 8) {
             LZ4_WILD(op, ip, lit);
         } else {
-            LZ4_COPY(op, ip, lit);
+            LZ4_LITERALS(op, ip, lit);
         }
         op += lit;
         ip += lit;
@@ -112,11 +127,13 @@ long o2n_lz4_decompress(const uint8_t *src, size_t srclen, uint8_t *dst, size_t 
             for (size_t i = 0; i < pre; i++) {
                 op[i] = m[i];
             }
-            m = op + pre - d;
-            if ((size_t)(oend - op) >= mlen + 8) {
-                LZ4_WILD(op + pre, m, mlen - pre);
-            } else {
-                LZ4_COPY(op + pre, m, mlen - pre);
+            if (pre < mlen) {
+                m = op + pre - d;
+                if ((size_t)(oend - op) >= mlen + 8) {
+                    LZ4_WILD(op + pre, m, mlen - pre);
+                } else {
+                    LZ4_COPY(op + pre, m, mlen - pre);
+                }
             }
         } else if ((size_t)(oend - op) >= mlen + 8) {
             LZ4_WILD(op, m, mlen);
