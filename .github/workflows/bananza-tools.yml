@@ -37,6 +37,18 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Verify C and C++ language standards in ARM64 build flags
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          makefile = Path("app/Makefile").read_text()
+          cflags = re.search(r"^CFLAGS\s*:=([^\n]*(?:\\\n[^\n]*)*)", makefile, re.M)
+          cxxflags = re.search(r"^CXXFLAGS\s*:=([^\n]+)", makefile, re.M)
+          assert cflags and "-std=gnu11" in cflags.group(1)
+          assert cxxflags and "$(filter-out -std=gnu11,$(CFLAGS))" in cxxflags.group(1)
+          assert "-std=gnu++17" in cxxflags.group(1)
+          PY
       - name: Validate shell script syntax
         run: |
           find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
