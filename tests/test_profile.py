@@ -23,6 +23,15 @@ class ProfileTests(unittest.TestCase):
             self.assertIsNotNone(profile.movie_problem("movie_size", value))
         self.assertIsNone(profile.movie_problem("movie_size", "1280x720"))
 
+    def test_utf8_profiles_and_invalid_encoding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "profile.ini"
+            path.write_text("name = Niñez\n", encoding="utf-8-sig")
+            self.assertEqual(profile.lines(str(path))[0][1], "name = Niñez")
+            path.write_bytes(b"name = \xff")
+            with self.assertRaises(profile.ProfileError):
+                profile.lines(str(path))
+
     def test_version_folders_are_canonical(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
