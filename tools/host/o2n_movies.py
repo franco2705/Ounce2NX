@@ -403,6 +403,20 @@ def wanted(a, v):
         bool(a.fps) and rate(v.get("r_frame_rate")) > a.fps + 0.01
 
 
+def movies_to_encode(a, movies):
+    """Probe only selected movies and return those needing re-encoding."""
+    only = set(a.only)
+    big = []
+    for m in movies:
+        if only and m.path not in only and m.path.split("#")[-1] not in only:
+            continue
+        m.info = head_info(a.romfs, m, a.work)
+        v = m.info["video"]
+        if v and wanted(a, v):
+            big.append(m)
+    return big
+
+
 def ffmpeg_args(a, info, keys, src, dst):
     v = info["video"]
     w, h = target_size(v["width"], v["height"], a.max[0], a.max[1])
@@ -588,16 +602,7 @@ def main():
         os.makedirs(os.path.join(a.work, sub), exist_ok=True)
     a.nro += saved_modules(a.romfs, a.nro)
     movies = find_movies(a.romfs, a.nro)
-    big = []
-    for m in movies:
-        m.info = head_info(a.romfs, m, a.work)
-        v = m.info["video"]
-        if not v:
-            continue
-        if a.only and m.path not in a.only and m.path.split("#")[-1] not in a.only:
-            continue
-        if wanted(a, v):
-            big.append(m)
+    big = movies_to_encode(a, movies)
     print("o2n_movies: %d WebM movies, %d larger than %dx%d%s (%.1f MiB)" % (
         len(movies), len(big), a.max[0], a.max[1],
         " or faster than %d fps" % a.fps if a.fps else "", sum(m.size for m in big) / 2**20))
