@@ -220,9 +220,15 @@ def read_index(path):
         if at + 20 > len(d):
             raise Error("%s: entry %d is cut short" % (path, i))
         off, size, flags, n = struct.unpack_from("<QQHH", d, at)
-        rel = d[at + 20:at + 20 + n].decode("utf-8")
+        if n >= PATH_MAX or n > len(d) - at - 20:
+            raise Error("%s: entry %d has a bad path length" % (path, i))
+        try:
+            rel = d[at + 20:at + 20 + n].decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise Error("%s: entry %d has an invalid UTF-8 path" % (path, i)) from e
         is_dir = bool(flags & DIR_FLAG)
-        if (flags & ~DIR_FLAG or not rel or len(rel.encode("utf-8")) != n or
+        if (flags & ~DIR_FLAG or "\0" in rel or
+                any(part in ("", ".", "..") for part in rel.split("/")) or
                 (is_dir and (off or size)) or (not is_dir and off + size > total)):
             raise Error("%s: entry %d is damaged" % (path, i))
         out.append((rel, off, size, is_dir))
