@@ -239,6 +239,22 @@ class RomfsArchiveTests(unittest.TestCase):
                 compress_romfs(source, output)
             self.assertFalse(target.exists())
 
+    def test_nested_empty_directories_survive_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            (source / "nested" / "empty").mkdir(parents=True)
+            (source / "other").mkdir()
+            (source / "file.bin").write_bytes(b"payload")
+            output = root / "backup.zip"
+            count, _ = compress_romfs(source, output)
+            self.assertEqual(count, 1)
+            with zipfile.ZipFile(output) as archive:
+                self.assertIn("nested/empty/", archive.namelist())
+                self.assertIn("other/", archive.namelist())
+                self.assertEqual(archive.read("nested/empty/"), b"")
+                self.assertEqual(archive.read("other/"), b"")
+
     def test_verification_failure_removes_only_new_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
