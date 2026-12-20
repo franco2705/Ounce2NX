@@ -20,6 +20,8 @@ typedef struct {
 
 #define NONE UINT32_MAX
 
+static bool pack_path_ok(const char *p, uint32_t n);
+
 uint32_t o2n_romfs_hash(uint32_t parent, const char *name, size_t len)
 {
     uint32_t h = parent ^ 123456789u;
@@ -116,13 +118,16 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
                     size_t errsz)
 {
     memset(img, 0, sizeof(*img));
+    if (err && errsz) {
+        err[0] = 0;
+    }
     /* Upper bounds: every file, and every path component of every entry. */
     uint32_t max_dirs = 1, nf = 0;
     for (uint32_t i = 0; i < count; i++) {
         const char *p = entries[i].path;
-        size_t len = strlen(p);
-        if (!len || p[0] == '/' || p[len - 1] == '/' || strstr(p, "//") || len + 1 > O2N_ROMFS_PATH_MAX) {
-            o2n_snprintf(err, errsz, "bad RomFS path \"%s\"", p);
+        size_t len = p ? strlen(p) : 0;
+        if (len >= O2N_ROMFS_PATH_MAX || !pack_path_ok(p, (uint32_t)len)) {
+            o2n_snprintf(err, errsz, "bad RomFS path \"%s\"", p ? p : "");
             return -1;
         }
         for (size_t k = 0; k < len; k++) {
@@ -142,6 +147,9 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     uint32_t nd = 0;
     int rc = -1;
     dirs[nd++].path = full_path("", 0);
+    if (!dirs[0].path) {
+        goto out;
+    }
     dirs[0].path[0] = 0;
     nf = 0;
     for (uint32_t i = 0; i < count; i++) {
@@ -301,7 +309,7 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     rc = 0;
 out:
     if (rc != 0) {
-        if (!err[0]) {
+        if (err && errsz && !err[0]) {
             o2n_snprintf(err, errsz, "out of memory building the RomFS");
         }
         o2n_romfs_free(img);
