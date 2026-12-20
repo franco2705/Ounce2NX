@@ -47,7 +47,27 @@ int main(void) {
         }
         ++count;
     }
-    printf("NVN overlap boundary cases: %lu passed\\n", count);
+    /* Deterministic xorshift64*: exercise broad 64-bit inputs without
+       nondeterministic CI failures or a dependency on libc rand(). */
+    uint64_t seed = UINT64_C(0x9e3779b97f4a7c15);
+    for (unsigned i=0; i<100000; ++i) {
+        uint64_t v[4];
+        for (unsigned j=0; j<4; ++j) {
+            seed ^= seed >> 12;
+            seed ^= seed << 25;
+            seed ^= seed >> 27;
+            v[j] = seed * UINT64_C(2685821657736338717);
+        }
+        bool expected = v[1] && v[3] &&
+            (__uint128_t)v[0] < (__uint128_t)v[2] + v[3] &&
+            (__uint128_t)v[2] < (__uint128_t)v[0] + v[1];
+        if (pkg_ranges_overlap(v[0],v[1],v[2],v[3]) != expected) {
+            fprintf(stderr, "random range mismatch at %u\\n", i);
+            return 1;
+        }
+        ++count;
+    }
+    printf("NVN overlap range cases: %lu passed\\n", count);
     return 0;
 }
 """
