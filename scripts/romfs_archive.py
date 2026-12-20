@@ -27,9 +27,11 @@ def compress_romfs(source, output):
     if not files:
         raise ValueError("RomFS is empty")
     output.parent.mkdir(parents=True, exist_ok=True)
+    created = False
     try:
         with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED,
                              compresslevel=6, allowZip64=True) as archive:
+            created = True
             for p in files:
                 archive.write(p, p.relative_to(source).as_posix())
         with zipfile.ZipFile(output) as archive:
@@ -40,7 +42,8 @@ def compress_romfs(source, output):
                     if sha256(original) != sha256(compressed):
                         raise IOError("SHA-256 verification failed: " + str(p))
     except BaseException:
-        output.unlink(missing_ok=True)
+        if created:
+            output.unlink(missing_ok=True)
         raise
     return len(files), output.stat().st_size
 
