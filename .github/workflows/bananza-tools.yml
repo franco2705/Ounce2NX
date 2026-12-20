@@ -54,6 +54,21 @@ jobs:
           assert "$(filter-out -std=gnu11,$(CFLAGS))" in cxxflags
           assert "-std=gnu++17" in cxxflags
           PY
+      - name: Reject ARM64 compiler that cannot produce object files
+        run: |
+          fake_sdk="$(mktemp -d)"
+          trap 'rm -rf "$fake_sdk"' EXIT
+          mkdir -p "$fake_sdk/devkitA64/bin"
+          for compiler in gcc g++; do
+            printf '#!/bin/sh\ncase "$1" in -dumpmachine) echo aarch64-none-elf;; -dumpversion) echo 14.2.0;; *) exit 1;; esac\n' > "$fake_sdk/devkitA64/bin/aarch64-none-elf-$compiler"
+            chmod +x "$fake_sdk/devkitA64/bin/aarch64-none-elf-$compiler"
+          done
+          set +e
+          output="$(DEVKITPRO="$fake_sdk" bash scripts/bootstrap.sh 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 1
+          [[ "$output" == *"C compiler cannot compile an ARM64 object"* ]]
       - name: Reject host compiler masquerading as devkitA64
         run: |
           fake_sdk="$(mktemp -d)"
