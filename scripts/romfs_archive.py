@@ -37,10 +37,12 @@ def compress_romfs(source, output):
                 raise ValueError("Symlinks are not supported")
         for name in names:
             p = parent / name
-            if p.is_symlink():
+            mode = p.lstat().st_mode
+            if stat.S_ISLNK(mode):
                 raise ValueError("Symlinks are not supported")
-            if p.is_file():
-                files.append(p)
+            if not stat.S_ISREG(mode):
+                raise ValueError("Non-regular RomFS entry is not supported: " + str(p))
+            files.append(p)
         if not dirs and not names and parent != source:
             empty_dirs.append(parent)
     files.sort()
