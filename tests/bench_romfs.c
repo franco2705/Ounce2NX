@@ -83,6 +83,25 @@ int main(void)
                (unsigned long long)span_checks[mode]);
     }
     if (span_checks[0] != span_checks[1]) return 1;
+    uint64_t sequential[2] = {0, 0};
+    for (unsigned mode = 0; mode < 2; mode++) {
+        uint32_t hint = UINT32_MAX;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        for (unsigned i = 0; i < image.file_count * 8u; i++) {
+            unsigned file = i % image.file_count;
+            O2nRomfsSpan span;
+            if (!o2n_romfs_span_hint(&image, image.files[file].offset, 1,
+                                      mode ? hint : UINT32_MAX, &span) ||
+                span.kind != O2N_ROMFS_SPAN_FILE) return 1;
+            hint = span.file;
+            sequential[mode] += span.file;
+        }
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        printf("%s sequential spans: %.3f ms, checksum %llu\n", mode ? "Hinted" : "Binary",
+               (b.tv_sec - a.tv_sec) * 1000.0 + (b.tv_nsec - a.tv_nsec) / 1e6,
+               (unsigned long long)sequential[mode]);
+    }
+    if (sequential[0] != sequential[1]) return 1;
     free(names);
     o2n_romfs_free(&image);
     free(paths);
