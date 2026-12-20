@@ -4,8 +4,41 @@
 #include <assert.h>
 #include <string.h>
 
+static void test_overlay_lookup(void)
+{
+    O2nRovl ranges[100];
+    for (unsigned i = 0; i < 100; i++) {
+        ranges[i] = (O2nRovl){i / 4, (i % 4) * 20, 7, (uint64_t)i * 100};
+    }
+    for (uint32_t entry = 0; entry < 28; entry++) {
+        for (uint64_t off = 0; off < 90; off++) {
+            for (uint64_t len = 1; len <= 30; len += 7) {
+                uint64_t expected_len = len, expected_pack = UINT64_MAX, pack;
+                uint32_t expected_index = UINT32_MAX, index;
+                for (uint32_t i = 0; i < 100; i++) {
+                    const O2nRovl *r = &ranges[i];
+                    if (r->entry != entry || r->offset + r->length <= off) continue;
+                    if (r->offset >= off + len) break;
+                    if (r->offset > off) {
+                        expected_len = r->offset - off;
+                    } else {
+                        uint64_t in = off - r->offset;
+                        expected_pack = r->data + in;
+                        expected_index = i;
+                        if (r->length - in < len) expected_len = r->length - in;
+                    }
+                    break;
+                }
+                assert(o2n_rovl_piece(ranges, 100, entry, off, len, &pack, &index) == expected_len);
+                assert(pack == expected_pack && index == expected_index);
+            }
+        }
+    }
+}
+
 int main(void)
 {
+    test_overlay_lookup();
     O2nRomfsImage img;
     O2nRomfsSpan span;
     char error[128];
@@ -41,6 +74,26 @@ int main(void)
 
     O2nRomfsEntry conflict[] = {{"a/b", 1, false}, {"a", 2, false}};
     assert(o2n_romfs_build(conflict, 2, &img, error, sizeof(error)) < 0);
+
+    O2nRovl ranges[] = {
+        {1, 10, 5, 100}, {1, 20, 10, 200}, {3, 0, 4, 300}
+    };
+    uint64_t pack;
+    uint32_t index;
+    assert(o2n_rovl_piece(ranges, 3, 0, 0, 20, &pack, &index) == 20);
+    assert(pack == UINT64_MAX && index == UINT32_MAX);
+    assert(o2n_rovl_piece(ranges, 3, 1, 8, 10, &pack, &index) == 2);
+    assert(pack == UINT64_MAX);
+    assert(o2n_rovl_piece(ranges, 3, 1, 12, 10, &pack, &index) == 3);
+    assert(pack == 102 && index == 0);
+    assert(o2n_rovl_piece(ranges, 3, 1, 15, 3, &pack, &index) == 3);
+    assert(pack == UINT64_MAX);
+    assert(o2n_rovl_piece(ranges, 3, 1, 20, 50, &pack, &index) == 10);
+    assert(pack == 200 && index == 1);
+    assert(o2n_rovl_piece(ranges, 3, 1, 30, UINT64_MAX, &pack, &index) == UINT64_MAX);
+    assert(pack == UINT64_MAX);
+    assert(o2n_rovl_piece(ranges, 3, 3, 3, 10, &pack, &index) == 1);
+    assert(pack == 303 && index == 2);
 
     const char *bad[] = {"", "/a", "a/", "a//b", ".", "..", "a/../b", "a/./b", NULL};
     for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
