@@ -381,6 +381,15 @@ int main(void) {
     if (!raw_probe(p, 256, 128, &at, &a, &b)) return 27;
     if (at != 47 || a != 0x12345678u || b != 0x87654321u) return 28;
     if (raw_probe(p, 255, 128, &at, &a, &b)) return 29;
+    /* The first differing pair, not a later pair, determines the mark. */
+    storage[32 + 8 + 2] = 0xAAu;
+    storage[32 + 16 + 2] = 0xBBu;
+    if (!raw_probe(p, 256, 128, &at, &a, &b)) return 30;
+    if (at != 42 || a != 0xAAu || b != 0xBBu) return 31;
+    /* Equal words in earlier positions must not mask a later difference. */
+    storage[32 + 8 + 2] = storage[32 + 16 + 2] = 0xCCu;
+    if (!raw_probe(p, 256, 128, &at, &a, &b)) return 32;
+    if (at != 47 || a != 0x12345678u || b != 0x87654321u) return 33;
     return 0;
 }
 """
