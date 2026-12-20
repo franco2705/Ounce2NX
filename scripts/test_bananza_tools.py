@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression tests for Bananza presets and RomFS backup."""
 import hashlib
+import os
 import shutil
 from pathlib import Path
 import tempfile
