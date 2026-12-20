@@ -374,6 +374,13 @@ int main(void) {
     storage[32 + 16] = 0;
     if (!raw_probe(p, 256, 128, &at, &a, &b)) return 25;
     if (at != 40 || a != 11 || b != 0) return 26;
+    /* The final word pair of a 128-byte unit must also be discoverable. */
+    storage[32 + 8] = storage[32 + 16] = 0;
+    storage[32 + 8 + 7] = 0x12345678u;
+    storage[32 + 16 + 7] = 0x87654321u;
+    if (!raw_probe(p, 256, 128, &at, &a, &b)) return 27;
+    if (at != 47 || a != 0x12345678u || b != 0x87654321u) return 28;
+    if (raw_probe(p, 255, 128, &at, &a, &b)) return 29;
     return 0;
 }
 """
