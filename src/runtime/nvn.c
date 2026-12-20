@@ -724,7 +724,7 @@ static uint64_t slot_range_addr(uint32_t slot, int64_t off, uint64_t size, bool 
     uint64_t w0 = (uint64_t)off >> NVN_RANGE_SHIFT;
     if (win && w0 < h->nwin) {
         NvnRange *e = __atomic_load_n(&win[w0], __ATOMIC_ACQUIRE);
-        if (e && e->lo <= (uint64_t)off && (uint64_t)off + size <= e->hi) {
+        if (e && e->lo <= (uint64_t)off && o2n_range_fits((uint64_t)off, size, e->hi)) {
             return e->gpu + ((uint64_t)off - e->lo);
         }
     }
@@ -755,7 +755,7 @@ static uint64_t slot_data_addr(uint32_t slot, int64_t off, uint64_t size, bool s
     uint64_t w0 = (uint64_t)off >> NVN_RANGE_SHIFT;
     if (win && w0 < h->nwin) {
         NvnRange *e = __atomic_load_n(&win[w0], __ATOMIC_ACQUIRE);
-        if (e && e->lo <= (uint64_t)off && (uint64_t)off + size <= e->hi) {
+        if (e && e->lo <= (uint64_t)off && o2n_range_fits((uint64_t)off, size, e->hi)) {
             return e->gpu + ((uint64_t)off - e->lo);
         }
     }
@@ -1029,7 +1029,7 @@ const uint8_t *o2n_nvn_gpu_to_cpu(uint64_t gpu, uint64_t size)
          i < ptop; i++) {
         NvnPoolHost *h = &g_nvn.pools[i];
         if (h->used && h->cpu && __atomic_load_n(&h->state, __ATOMIC_ACQUIRE) == 1 &&
-            gpu >= h->gpu && gpu - h->gpu + size <= h->size) {
+            gpu >= h->gpu && o2n_range_fits(gpu - h->gpu, size, h->size)) {
             return h->cpu + (gpu - h->gpu);
         }
     }
