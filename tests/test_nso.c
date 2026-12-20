@@ -5,6 +5,7 @@
 
 #include <assert.h>
 #include <string.h>
+#include <stdlib.h>
 
 static void test_lz4_short_offsets(void)
 {
@@ -28,6 +29,31 @@ static void test_lz4_short_offsets(void)
             assert(o2n_lz4_decompress(src, off + 3, dst, sizeof(dst)) == (long)size);
             assert(memcmp(dst, expected, size) == 0);
         }
+    }
+}
+
+/* Exercise malformed sequences with exact input allocations and output
+   guards. Sanitized builds also check accesses beyond the allocations. */
+static void test_lz4_malformed_inputs(void)
+{
+    uint32_t state = 0x73c91a5u;
+    for (unsigned trial = 0; trial < 5000; trial++) {
+        state = state * 1664525u + 1013904223u;
+        size_t n = 1 + ((state >> 16) % 64);
+        state = state * 1664525u + 1013904223u;
+        size_t cap = (state >> 16) % 128;
+        uint8_t *src = malloc(n), *dst = malloc(cap + 1);
+        assert(src && dst);
+        for (size_t i = 0; i < n; i++) {
+            state = state * 1664525u + 1013904223u;
+            src[i] = (uint8_t)(state >> 24);
+        }
+        memset(dst, 0xa5, cap + 1);
+        long result = o2n_lz4_decompress(src, n, dst, cap);
+        assert(result < 0 || (size_t)result <= cap);
+        assert(dst[cap] == 0xa5);
+        free(dst);
+        free(src);
     }
 }
 
@@ -59,6 +85,7 @@ static void test_lz4_compress_capacity(void)
 int main(void)
 {
     test_lz4_short_offsets();
+    test_lz4_malformed_inputs();
     test_lz4_compress_capacity();
     uint8_t file[0x104] = {0};
     uint8_t image[0x4000] = {0};
