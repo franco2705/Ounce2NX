@@ -25,11 +25,18 @@ def compress_romfs(source, output):
         raise ValueError("RomFS must exist and archive must be outside RomFS")
     if output.exists():
         raise FileExistsError(output)
-    entries = sorted(source.rglob("*"))
-    if any(p.is_symlink() for p in entries):
-        raise ValueError("Symlinks are not supported")
-    files = [p for p in entries if p.is_file()]
-    empty_dirs = [p for p in entries if p.is_dir() and not any(p.iterdir())]
+    # Keep only paths needed for archive writing and verification, rather
+    # than retaining a third list containing every RomFS entry.
+    files, empty_dirs = [], []
+    for p in source.rglob("*"):
+        if p.is_symlink():
+            raise ValueError("Symlinks are not supported")
+        if p.is_file():
+            files.append(p)
+        elif p.is_dir() and not any(p.iterdir()):
+            empty_dirs.append(p)
+    files.sort()
+    empty_dirs.sort()
     if not files:
         raise ValueError("RomFS is empty")
     output.parent.mkdir(parents=True, exist_ok=True)
