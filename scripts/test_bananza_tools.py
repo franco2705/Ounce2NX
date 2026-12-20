@@ -137,6 +137,24 @@ class BananzaPresetTests(unittest.TestCase):
                 build(source, destination, "ultra")
             self.assertFalse(destination.exists())
 
+    def test_patch_option_must_not_span_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "game"
+            shutil.copytree(ROOT / "games" / "bananza", source)
+            patch = source / "patches" / "70-shadow.ini"
+            content = patch.read_text(encoding="utf-8")
+            self.assertIn("option = shadow:off on", content)
+            patch.write_text(
+                content.replace("option = shadow:off on",
+                                "option = shadow:off\\non", 1),
+                encoding="utf-8",
+            )
+            output = root / "generated"
+            with self.assertRaises(ValueError):
+                build(source, output, "ultra")
+            self.assertFalse(output.exists())
+
     def test_duplicate_selected_patch_option_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
