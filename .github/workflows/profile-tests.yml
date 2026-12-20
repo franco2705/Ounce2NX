@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/o2n_profile.py'
       - 'scripts/o2n_nso.py'
+      - 'src/gui/json.cpp'
+      - 'src/gui/json.hpp'
       - 'tools/host/o2n_romfs_pack.py'
       - 'tests/**'
       - '.github/workflows/profile-tests.yml'
@@ -11,6 +13,8 @@ on:
     paths:
       - 'scripts/o2n_profile.py'
       - 'scripts/o2n_nso.py'
+      - 'src/gui/json.cpp'
+      - 'src/gui/json.hpp'
       - 'tools/host/o2n_romfs_pack.py'
       - 'tests/**'
       - '.github/workflows/profile-tests.yml'
@@ -23,3 +27,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -v
+      - run: g++ -std=c++17 -Wall -Wextra -Werror src/gui/json.cpp tests/test_gui_json.cpp -o /tmp/test_gui_json && /tmp/test_gui_json
