@@ -138,6 +138,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SHPACK = os.path.join(ROOT, "tools", "host", "o2n_shpack.py")
@@ -923,14 +924,27 @@ def pack_glsl(opts, key):
 def read_glsl(opts, key):
     """The GLSL of key as bytes, or None."""
     p = glsl_gz(opts, key)
-    if os.path.exists(p):
-        with open(p, "rb") as f:
-            return gzip.decompress(f.read())
+    if nonempty(p):
+        try:
+            with open(p, "rb") as f:
+                return gzip.decompress(f.read())
+        except (OSError, EOFError, zlib.error):
+            # A plain source from an older run can still recover this shader.
+            plain = os.path.join(opts.work, "glsl", key + ".glsl")
+            if not nonempty(plain):
+                die("damaged GLSL archive %s; remove it and rerun to translate this shader" % p)
     plain = os.path.join(opts.work, "glsl", key + ".glsl")
     if os.path.exists(plain):
         with open(plain, "rb") as f:
             return f.read()
     return None
+
+
+def has_glsl(opts, key):
+    """Whether a translation left a nonempty source and its metadata."""
+    root = os.path.join(opts.work, "glsl", key)
+    return nonempty(root + ".json") and (nonempty(root + ".glsl.gz") or
+                                        nonempty(root + ".glsl"))
 
 
 def pack_all_glsl(opts, keys):
@@ -1765,7 +1779,7 @@ def main():
     new_xlate = before.get("xlate") != opts.tools["xlate"]
     new, fails, resumed = translation_plan(
         opts.work, jobs, opts.tools["xlate"], before.get("xlate"), fails,
-        lambda j: not os.path.exists(os.path.join(gd, j["key"] + ".json")) and j["key"] not in fails)
+        lambda j: not has_glsl(opts, j["key"]) and j["key"] not in fails)
     if resumed:
         print("o2n_shbuild: going on with the translation a stopped build began (%d shaders "
               "done)" % resumed, flush=True)
