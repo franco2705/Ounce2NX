@@ -79,15 +79,15 @@ def compress_romfs(source, output):
                         raise IOError("RomFS source changed during verification: " + str(p))
                     compressed_digest = sha256(compressed)
                     final = os.fstat(original.fileno())
+                    # A rename can change the old inode's ctime too. Check
+                    # path identity first to distinguish replacement from edits.
+                    current = p.stat()
+                    if (final.st_dev, final.st_ino) != (current.st_dev, current.st_ino):
+                        raise IOError("RomFS source replaced during verification: " + str(p))
                     if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
                         final.st_size, final.st_mtime_ns, final.st_ctime_ns
                     ):
                         raise IOError("RomFS source changed during verification: " + str(p))
-                    # Also reject a path replaced while the original descriptor
-                    # was open: fstat alone still describes the old inode.
-                    current = p.stat()
-                    if (final.st_dev, final.st_ino) != (current.st_dev, current.st_ino):
-                        raise IOError("RomFS source replaced during verification: " + str(p))
                     if original_digest != compressed_digest:
                         raise IOError("SHA-256 verification failed: " + str(p))
     except BaseException:
