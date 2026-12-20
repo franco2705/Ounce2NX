@@ -41,6 +41,15 @@ jobs:
       - name: Validate shell script syntax
         run: |
           find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
+      - name: Verify environment script resolves repository outside checkout
+        run: |
+          repo="$PWD"
+          (
+            cd /tmp
+            unset O2N_ROOT
+            source "$repo/scripts/env.sh"
+            test "$O2N_ROOT" = "$repo"
+          )
       - name: Verify public tree excludes private game files and keys
         run: bash scripts/check-public-tree.sh
       - name: Compile Python tools
