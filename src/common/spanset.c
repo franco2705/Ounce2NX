@@ -45,7 +45,9 @@ bool o2n_spanset_add(O2nSpanSet *s, uint64_t lo, uint64_t hi, uint32_t tag, uint
         return true;
     }
     uint32_t n = s->n;
-    uint32_t at = upper(s->e, n, lo);
+    /* GPU allocations commonly arrive in address order. Appending needs
+       neither a binary search nor a shift. */
+    uint32_t at = !n || s->e[n - 1].hi <= lo ? n : upper(s->e, n, lo);
     bool overlap = (at > 0 && s->e[at - 1].hi > lo) || (at < n && s->e[at].lo < hi);
     if (overlap || n >= O2N_SPANSET_CAP) {
         __atomic_store_n(&s->lost, 1, __ATOMIC_RELEASE);
