@@ -2,28 +2,20 @@ name: Bananza tools regression
 on:
   push:
     paths:
-      - 'scripts/**/*.sh'
-      - 'scripts/bananza_ultra.py'
-      - 'scripts/romfs_archive.py'
-      - 'scripts/test_bananza_tools.py'
-      - 'scripts/test_nvn_overlap.py'
-      - 'src/runtime/**'
-      - 'src/common/**'
-      - 'app/Makefile'
+      - 'scripts/**'
+      - 'src/**'
+      - 'include/**'
+      - 'app/**'
       - 'Makefile'
       - 'games/bananza/**'
       - '.github/workflows/bananza-tools.yml'
   workflow_dispatch:
   pull_request:
     paths:
-      - 'scripts/**/*.sh'
-      - 'scripts/bananza_ultra.py'
-      - 'scripts/romfs_archive.py'
-      - 'scripts/test_bananza_tools.py'
-      - 'scripts/test_nvn_overlap.py'
-      - 'src/runtime/**'
-      - 'src/common/**'
-      - 'app/Makefile'
+      - 'scripts/**'
+      - 'src/**'
+      - 'include/**'
+      - 'app/**'
       - 'Makefile'
       - 'games/bananza/**'
       - '.github/workflows/bananza-tools.yml'
