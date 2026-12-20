@@ -439,7 +439,7 @@ class RomfsArchiveTests(unittest.TestCase):
                 return real_open(path, flags, *args, **kwargs)
 
             with mock.patch("romfs_archive.os.open", side_effect=swap_to_fifo):
-                with self.assertRaisesRegex(IOError, "source replaced before compression"):
+                with self.assertRaisesRegex(IOError, "Not a regular RomFS file"):
                     compress_romfs(source, output)
             self.assertTrue(swapped)
             self.assertFalse(output.exists())
