@@ -1,0 +1,28 @@
+name: Bananza tools regression
+on:
+  push:
+    paths:
+      - 'scripts/bananza_ultra.py'
+      - 'scripts/romfs_archive.py'
+      - 'scripts/test_bananza_tools.py'
+      - 'games/bananza/**'
+      - '.github/workflows/bananza-tools.yml'
+  pull_request:
+    paths:
+      - 'scripts/bananza_ultra.py'
+      - 'scripts/romfs_archive.py'
+      - 'scripts/test_bananza_tools.py'
+      - 'games/bananza/**'
+      - '.github/workflows/bananza-tools.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile Python tools
+        run: python -m compileall -q scripts/bananza_ultra.py scripts/romfs_archive.py scripts/test_bananza_tools.py
+      - name: Test presets and archive integrity
+        run: python scripts/test_bananza_tools.py
