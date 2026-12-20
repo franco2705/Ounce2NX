@@ -1668,6 +1668,11 @@ static bool raw_probe(const uint8_t *p, uint64_t n, uint64_t from, uint32_t *at,
         last = UINT64_MAX - 128;
     }
     for (uint64_t i = from; i <= last; i += 128) {
+        /* Probe locations are stored as uint32_t word indices. Stop once
+           even the first word would exceed the representable range. */
+        if (i / 4 + 8 >= RAW_NO_PROBE) {
+            break;
+        }
         /* The probe reads offsets 32..95; its first and last bytes may
            straddle different mapped pages when p is not page-aligned. */
         if (!page_mapped(p + i + 32) || !page_mapped(p + i + 95)) {
