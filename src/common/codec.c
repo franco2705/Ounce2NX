@@ -165,7 +165,17 @@ static uint8_t *lz4_put_seq(uint8_t *op, uint8_t *oend, const uint8_t *lit, size
                             size_t off, size_t mlen)
 {
     size_t ml = mlen ? mlen - LZ4_MINMATCH : 0;
-    if ((size_t)(oend - op) < 1 + nlit / 255 + 1 + nlit + 2 + ml / 255 + 1) {
+    size_t needed = 1 + nlit;
+    if (nlit >= 15) {
+        needed += (nlit - 15) / 255 + 1;
+    }
+    if (mlen) {
+        needed += 2;
+        if (ml >= 15) {
+            needed += (ml - 15) / 255 + 1;
+        }
+    }
+    if ((size_t)(oend - op) < needed) {
         return NULL;
     }
     uint8_t *tok = op++;
