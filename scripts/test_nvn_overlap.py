@@ -297,3 +297,51 @@ if "from > n || n - from < 128" not in probe_body:
     raise SystemExit("raw_probe must reject undersized ranges without overflow")
 if "!page_mapped(p + i + 32) || !page_mapped(p + i + 95)" not in probe_body:
     raise SystemExit("raw_probe must check both ends of its 64-byte read window")
+
+# Compile and execute the actual raw_probe implementation with a controllable
+# mapped-page predicate. This exercises its early-return and read paths.
+probe_open = source.index("{", probe_start)
+probe_close = probe_open + 1
+probe_depth = 1
+while probe_depth and probe_close < len(source):
+    if source[probe_close] == "{":
+        probe_depth += 1
+    elif source[probe_close] == "}":
+        probe_depth -= 1
+    probe_close += 1
+if probe_depth:
+    raise SystemExit("unterminated raw_probe implementation")
+probe_helper = source[probe_start:probe_close]
+probe_program = """#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+#define RAW_NO_PROBE UINT32_MAX
+static bool allow_mapped = true;
+static bool page_mapped(const void *p) { (void)p; return allow_mapped; }
+""" + probe_helper + """
+int main(void) {
+    uint32_t storage[128] = {0};
+    const uint8_t *p = (const uint8_t *)storage;
+    uint32_t at = RAW_NO_PROBE, a = 0, b = 0;
+    if (raw_probe(p, 0, 0, &at, &a, &b)) return 1;
+    if (raw_probe(p, 127, 0, &at, &a, &b)) return 2;
+    if (raw_probe(p, 128, 129, &at, &a, &b)) return 3;
+    if (raw_probe(p, 128, 0, &at, &a, &b)) return 4;
+    storage[8] = 7;
+    storage[16] = 9;
+    allow_mapped = false;
+    if (raw_probe(p, 128, 0, &at, &a, &b)) return 5;
+    allow_mapped = true;
+    if (!raw_probe(p, 128, 0, &at, &a, &b)) return 6;
+    if (at != 8 || a != 7 || b != 9) return 7;
+    return 0;
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    path = pathlib.Path(tmp)
+    (path / "probe.c").write_text(probe_program)
+    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-Wall",
+                    "-Wextra", "-Werror", "-fsanitize=undefined",
+                    "-fno-sanitize-recover=all", str(path / "probe.c"),
+                    "-o", str(path / "probe")], check=True)
+    subprocess.run([str(path / "probe")], check=True)
