@@ -63,6 +63,21 @@ class RomfsPackTests(unittest.TestCase):
                     pack.build(str(src), str(out))
             self.assertEqual((src / "index").read_bytes(), b"original")
 
+    def test_index_rejects_invalid_paths(self):
+        import struct
+        header = pack.MAGIC + struct.pack("<IIQQ", 1, 1, 16, 16)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "index"
+            for name in (b"", b"/a", b"a/../b", b"a//b", b"a\0b", b"\xff",
+                         b"a" * pack.PATH_MAX):
+                with self.subTest(name=name):
+                    path.write_bytes(header + struct.pack("<QQHH", 0, 1, 0, len(name)) + name)
+                    with self.assertRaises(pack.Error):
+                        pack.read_index(path)
+            path.write_bytes(header + struct.pack("<QQHH", 0, 1, 0, 5) + b"a")
+            with self.assertRaises(pack.Error):
+                pack.read_index(path)
+
     def test_invalid_record_rebuilds(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
