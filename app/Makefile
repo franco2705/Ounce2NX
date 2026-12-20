@@ -60,7 +60,7 @@ CFLAGS      := -g -Wall -Wextra -Wno-unused-parameter -O2 \
                -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 \
                $(ARCH) $(DEFINES)
 CFLAGS      += $(INCLUDE) -D__SWITCH__
-ifneq ($(wildcard $(abspath $(TOPDIR)/../external/bin/o2n-uam)),)
+ifneq ($(wildcard $(abspath $(TOPDIR)/../external/bin/o2n-uam) $(abspath $(TOPDIR)/../external/bin/o2n-uam.exe)),)
 CFLAGS      += -DO2N_UAM_PATCHED=1
 endif
 CXXFLAGS    := $(CFLAGS) -fno-rtti -fno-exceptions
@@ -252,9 +252,9 @@ endif
 # texture-heavy shaders (docs/building.md). The runtime turns the upscalers
 # off when built without it (O2N_UAM_PATCHED). The self-test and bench
 # shaders keep the stock uam they were checked with on the console.
-O2N_UAM := $(abspath $(TOPDIR)/../external/bin/o2n-uam)
+O2N_UAM := $(firstword $(wildcard $(abspath $(TOPDIR)/../external/bin/o2n-uam) $(abspath $(TOPDIR)/../external/bin/o2n-uam.exe)))
 UAM := $(DEVKITPRO)/tools/bin/uam
-up%.dksh: UAM := $(if $(wildcard $(O2N_UAM)),$(O2N_UAM),$(DEVKITPRO)/tools/bin/uam)
+up%.dksh: UAM := $(if $(O2N_UAM),$(O2N_UAM),$(DEVKITPRO)/tools/bin/uam)
 # The bench's hardware pass-through geometry shaders (benchfast*) need it
 # for their "#pragma o2n_gs_passthrough": built by the stock uam they are
 # plain shaders, and the bench leaves them out (nvn_bench.c).
