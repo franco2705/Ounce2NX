@@ -34,6 +34,7 @@ static uint64_t g_read_ticks, g_read_max; /* time in reads; the longest since as
    logged), bytes served. */
 static const O2nRovl *g_ovl;
 static uint32_t g_novl;
+static O2nRovlFilter g_ovl_filter;
 static O2nRomfsHandle g_ovl_pack;
 static uint8_t g_ovl_seen[O2N_ROVL_MAX];
 static uint64_t g_ovl_bytes;
@@ -227,6 +228,11 @@ void o2n_romfs_io_set_overlay(const O2nRovl *ov, uint32_t n, const O2nRomfsHandl
 {
     g_ovl_pack = *pack;
     g_novl = n < O2N_ROVL_MAX ? n : O2N_ROVL_MAX;
+    /* Installed once during boot, before publishing the table. */
+    o2n_memset(&g_ovl_filter, 0, sizeof(g_ovl_filter));
+    for (uint32_t i = 0; ov && i < g_novl; i++) {
+        o2n_rovl_filter_add(&g_ovl_filter, ov[i].entry);
+    }
     __atomic_store_n(&g_ovl, ov, __ATOMIC_RELEASE);
 }
 
@@ -696,12 +702,13 @@ uint32_t o2n_romfs_io_read(void *ctx, uint64_t off, uint64_t addr, uint64_t size
             uint32_t e = img->files[sp.file].entry;
             count_file(s, img, &sp, last_entry != (int64_t)e);
             last_entry = e;
+            const O2nRovl *file_ov = ov && o2n_rovl_filter_maybe(&g_ovl_filter, e) ? ov : NULL;
             uint64_t done = 0;
             while (done < sp.len) {
                 uint64_t pack = UINT64_MAX, n = sp.len - done;
                 uint32_t k = UINT32_MAX;
-                if (ov) {
-                    n = o2n_rovl_piece(ov, g_novl, e, sp.file_off + done, n, &pack, &k);
+                if (file_ov) {
+                    n = o2n_rovl_piece(file_ov, g_novl, e, sp.file_off + done, n, &pack, &k);
                 }
                 uint32_t rc = pack == UINT64_MAX
                                   ? own_read(s, e, sp.file_off + done, addr + done, n)
