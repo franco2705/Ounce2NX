@@ -364,6 +364,8 @@ int main(void) {
     blocked_address = p + 95;
     if (!raw_probe(p, 256, 0, &at, &a, &b)) return 20;
     if (at != 40 || a != 11 || b != 13) return 21;
+    /* Reject unrepresentable probe word indices without touching memory. */
+    if (raw_probe(p, UINT64_MAX, UINT64_C(0x400000000), &at, &a, &b)) return 22;
     return 0;
 }
 """
