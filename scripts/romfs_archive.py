@@ -82,6 +82,7 @@ def compress_romfs(source, output):
         raise ValueError("RomFS is empty")
     output.parent.mkdir(parents=True, exist_ok=True)
     created = False
+    compressed_identity = {}
     try:
         with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED,
                              compresslevel=6, allowZip64=True) as archive:
@@ -111,6 +112,7 @@ def compress_romfs(source, output):
                         finished.st_size, finished.st_mtime_ns, finished.st_ctime_ns
                     ):
                         raise IOError("RomFS source changed during compression: " + str(p))
+                    compressed_identity[p] = (opened.st_dev, opened.st_ino)
             for p in empty_dirs:
                 archive.writestr(p.relative_to(source).as_posix() + "/", b"")
         with zipfile.ZipFile(output) as archive:
@@ -135,7 +137,9 @@ def compress_romfs(source, output):
                     current = p.lstat()
                     if not stat.S_ISREG(before.st_mode) or not stat.S_ISREG(current.st_mode) or (
                         before.st_dev, before.st_ino
-                    ) != (current.st_dev, current.st_ino):
+                    ) != (current.st_dev, current.st_ino) or (
+                        before.st_dev, before.st_ino
+                    ) != compressed_identity[p]:
                         raise IOError("RomFS source replaced during verification: " + str(p))
                     if archive.getinfo(name).file_size != before.st_size:
                         raise IOError("Size verification failed: " + str(p))
