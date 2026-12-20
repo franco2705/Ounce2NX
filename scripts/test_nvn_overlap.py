@@ -344,6 +344,15 @@ int main(void) {
     if (raw_probe(p, 128, 0, &at, &a, &b)) return 9;
     blocked_address = NULL;
     if (!raw_probe(p, 128, 0, &at, &a, &b)) return 10;
+    /* A second 128-byte unit is independently searchable. */
+    storage[8] = storage[16] = 0;
+    storage[32 + 8] = 11;
+    storage[32 + 16] = 13;
+    if (!raw_probe(p, 256, 0, &at, &a, &b)) return 11;
+    if (at != 40 || a != 11 || b != 13) return 12;
+    if (!raw_probe(p, 256, 128, &at, &a, &b)) return 13;
+    if (at != 40 || a != 11 || b != 13) return 14;
+    if (raw_probe(p, 255, 128, &at, &a, &b)) return 15;
     return 0;
 }
 """
