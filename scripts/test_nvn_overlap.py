@@ -46,7 +46,7 @@ int main(void) {
             fprintf(stderr, "range mismatch at %u,%u,%u,%u\\n",a,n,b,m);
             return 1;
         }
-        if (!xn && yn) ++empty;
+        if (!xn || !yn) ++empty;
         else if (expected) ++overlaps;
         else ++disjoint;
         ++count;
@@ -69,7 +69,7 @@ int main(void) {
             fprintf(stderr, "random range mismatch at %u\\n", i);
             return 1;
         }
-        if (!v[1] && v[3]) ++empty;
+        if (!v[1] || !v[3]) ++empty;
         else if (expected) ++overlaps;
         else ++disjoint;
         ++count;
@@ -91,7 +91,7 @@ int main(void) {
             fprintf(stderr, "nearby range mismatch at %u\\n", i);
             return 1;
         }
-        if (!an && bn) ++empty;
+        if (!an || !bn) ++empty;
         else if (expected) ++overlaps;
         else ++disjoint;
         ++count;
