@@ -41,11 +41,12 @@ def compress_romfs(source, output):
             for p in empty_dirs:
                 archive.writestr(p.relative_to(source).as_posix() + "/", b"")
         with zipfile.ZipFile(output) as archive:
-            if archive.testzip() is not None:
-                raise IOError("ZIP CRC verification failed")
+            # Reading each member fully below already verifies its ZIP CRC.
+            # Avoid testzip(), which would decompress the whole archive twice.
+            names = set(archive.namelist())
             for p in empty_dirs:
                 name = p.relative_to(source).as_posix() + "/"
-                if name not in archive.namelist() or archive.read(name) != b"":
+                if name not in names or archive.read(name) != b"":
                     raise IOError("Empty directory verification failed: " + name)
             for p in files:
                 with p.open("rb") as original, archive.open(p.relative_to(source).as_posix()) as compressed:
