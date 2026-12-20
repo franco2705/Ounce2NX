@@ -39,6 +39,14 @@ class BananzaPresetTests(unittest.TestCase):
                     self.assertTrue(enabled[0].startswith("option = " + group + ":" + selected + " "), filename)
         self.assertEqual(original, (source / "profile.ini").read_bytes())
 
+    def test_unknown_preset_rejected_without_side_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            destination = root / "new-parent" / "generated"
+            with self.assertRaisesRegex(ValueError, "Unknown preset"):
+                build(ROOT / "games" / "bananza", destination, "unknown")
+            self.assertFalse(destination.parent.exists())
+
     def test_invalid_source_does_not_create_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
