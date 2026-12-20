@@ -2227,9 +2227,11 @@ static void pend_pack(void)
             break;
         }
         NoCpuPend *e = &g_pend[best];
-        for (uint32_t j = 0; j < e->nwords; j++) {
-            g_pend_bits[w + j] = g_pend_bits[e->word0 + j];
-            __asm__ volatile("" ::: "memory"); /* no memmove call (game threads) */
+        if (w != e->word0) {
+            for (uint32_t j = 0; j < e->nwords; j++) {
+                g_pend_bits[w + j] = g_pend_bits[e->word0 + j];
+                __asm__ volatile("" ::: "memory"); /* no memmove call (game threads) */
+            }
         }
         e->word0 = w;
         w += e->nwords;
@@ -2242,13 +2244,16 @@ static void pend_pack(void)
 static uint32_t pend_add(uint8_t *base, uint64_t off, uint64_t size, uint32_t pool_slot,
                          uint32_t serial)
 {
+    if (g_pend_n == NOCPU_PEND_MAX) {
+        return 0;
+    }
     uintptr_t b = (uintptr_t)base;
     uint32_t npages = (uint32_t)(((b + size - 1) >> 12) - (b >> 12) + 1);
     uint32_t nwords = (npages + 63) / 64;
     if (nwords > NOCPU_PEND_WORDS - g_pend_words) {
         pend_pack();
     }
-    if (g_pend_n == NOCPU_PEND_MAX || nwords > NOCPU_PEND_WORDS - g_pend_words) {
+    if (nwords > NOCPU_PEND_WORDS - g_pend_words) {
         return 0;
     }
     uint32_t id = ++g_pend_ids ? g_pend_ids : ++g_pend_ids;
