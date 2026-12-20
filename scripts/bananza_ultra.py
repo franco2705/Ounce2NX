@@ -37,12 +37,12 @@ def build(source, output, preset):
     if any(path.is_symlink() for path in source.rglob("*")):
         raise ValueError("Symlinks are not supported in game profiles")
     profile = (source / "profile.ini").read_text(encoding="utf-8")
-    folders = re.findall(r"(?m)^folder\s*=\s*([^\n#]*?)\s*(?:#.*)?$", profile)
+    folders = re.findall(r"(?m)^folder[ \t]*=[ \t]*([^\n#]*?)[ \t]*(?:#.*)?$", profile)
     if len(folders) != 1 or folders[0].strip() != "bananza":
         raise ValueError("Expected exactly one Bananza folder declaration")
     resolution, texture = PRESETS[preset]
     for key, value in (("render", resolution), ("dynamic_floor", resolution), ("texture_size", texture)):
-        pat = r"(?m)^(" + key + r"\s*=\s*)([^\n#]*?)(\s*(?:#.*)?)$"
+        pat = r"(?m)^(" + key + r"[ \t]*=[ \t]*)([^\n#]*?)([ \t]*(?:#.*)?)$"
         if len(re.findall(pat, profile)) != 1:
             raise ValueError("Missing or duplicate setting: " + key)
         profile = re.sub(pat, lambda m: m[1] + value + m[3], profile)
@@ -50,7 +50,7 @@ def build(source, output, preset):
     for filename, (group, choice) in CHOICES.items():
         path = source / "patches" / filename
         text = path.read_text(encoding="utf-8")
-        pat = r"(?m)^(option\s*=\s*" + group + r":([\w-]+)\s+)(on|off)(\b.*)$"
+        pat = r"(?m)^(option[ \t]*=[ \t]*" + group + r":([\w-]+)[ \t]+)(on|off)(\b.*)$"
         matches = list(re.finditer(pat, text))
         if sum(m[2] == choice for m in matches) != 1:
             raise ValueError("Expected exactly one option " + group + ":" + choice)
