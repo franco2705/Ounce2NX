@@ -254,6 +254,7 @@ def find_movies(romfs, nros):
         raise Error("%s is not a folder: no RomFS to look in" % romfs)
     out = []
     indexes = []
+    tables = {}
     for n in nros:
         # A game saves several modules; one holds the archive's file table.
         try:
@@ -274,13 +275,16 @@ def find_movies(romfs, nros):
                 elif head == o2n_cra.MAGIC:
                     entries = None
                     for ix in indexes:
-                        try:
-                            entries = ix.files()
-                        except o2n_cra.Error:
-                            continue
-                        if entries and max(e[3] + e[2] for e in entries) <= size:
+                        if ix not in tables:
+                            try:
+                                files = ix.files()
+                                tables[ix] = (files, max((e[3] + e[2] for e in files), default=0))
+                            except o2n_cra.Error:
+                                tables[ix] = ([], 0)
+                        files, end = tables[ix]
+                        if files and end <= size:
+                            entries = files
                             break
-                        entries = None
                     if entries is None:
                         raise Error("%s: a CRA archive and no module holds its file table: fetch "
                                     "the game's modules (sdftp.py pull-modules)" % rel)
