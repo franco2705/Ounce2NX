@@ -73,6 +73,20 @@ class BananzaPresetTests(unittest.TestCase):
                 build(source, root / "generated", "ultra")
             self.assertFalse((root / "generated").exists())
 
+    def test_dangling_output_symlink_is_rejected(self):
+        source = ROOT / "games" / "bananza"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "generated"
+            target = root / "outside"
+            try:
+                output.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable on this platform")
+            with self.assertRaises(ValueError):
+                build(source, output, "ultra")
+            self.assertFalse(target.exists())
+
     def test_refuse_overwrite_and_nested_destination(self):
         source = ROOT / "games" / "bananza"
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,6 +138,22 @@ class RomfsArchiveTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compress_romfs(alias, output)
             self.assertFalse(output.exists())
+
+    def test_dangling_archive_output_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            (source / "file").write_bytes(b"payload")
+            output = root / "backup.zip"
+            target = root / "outside.zip"
+            try:
+                output.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable on this platform")
+            with self.assertRaises(ValueError):
+                compress_romfs(source, output)
+            self.assertFalse(target.exists())
 
     def test_existing_archive_is_not_deleted(self):
         with tempfile.TemporaryDirectory() as tmp:
