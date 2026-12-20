@@ -357,6 +357,9 @@ bool Process::readLine(std::string& line)
         if (nl != std::string::npos) {
             line = buf.substr(0, nl);
             buf.erase(0, nl + 1);
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
             return true;
         }
         if (eof || fd < 0) {
