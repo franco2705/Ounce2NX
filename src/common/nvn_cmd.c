@@ -521,7 +521,12 @@ int32_t o2n_nvn_cmd_pieces(uint64_t handle, uint32_t max)
             return n;
         }
         if (v >> 62 == O2N_NVN_CTL_LINK) {
-            e = (const uint64_t *)(uintptr_t)((v & O2N_NVN_CTL_ADDR_MASK) << 3);
+            const uint64_t *next =
+                (const uint64_t *)(uintptr_t)((v & O2N_NVN_CTL_ADDR_MASK) << 3);
+            if (next == e) {
+                return -2;
+            }
+            e = next;
             continue;
         }
         if (v >> 62 != O2N_NVN_CTL_PIECE) {
@@ -543,7 +548,12 @@ void o2n_nvn_cmd_flatten(uint64_t handle, uint64_t *out, int32_t n)
                             steps < O2N_NVN_WALK_MAX_ENTRIES; steps++) {
         uint64_t v = *e;
         if (v >> 62 == O2N_NVN_CTL_LINK) {
-            e = (const uint64_t *)(uintptr_t)((v & O2N_NVN_CTL_ADDR_MASK) << 3);
+            const uint64_t *next =
+                (const uint64_t *)(uintptr_t)((v & O2N_NVN_CTL_ADDR_MASK) << 3);
+            if (next == e) {
+                break;
+            }
+            e = next;
             continue;
         }
         if (v >> 62 != O2N_NVN_CTL_PIECE) {
