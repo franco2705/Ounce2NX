@@ -333,6 +333,27 @@ class RomfsArchiveTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual((source / "file.bin").read_bytes(), b"original")
 
+    def test_source_mutation_during_verification_rejects_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            original = source / "file.bin"
+            original.write_bytes(b"original")
+            output = root / "backup.zip"
+            from romfs_archive import sha256 as real_sha256
+
+            def mutate_after_source_hash(stream):
+                result = real_sha256(stream)
+                if not isinstance(stream, zipfile.ZipExtFile):
+                    original.write_bytes(b"changed and longer")
+                return result
+
+            with mock.patch("romfs_archive.sha256", side_effect=mutate_after_source_hash):
+                with self.assertRaisesRegex(IOError, "source changed during verification"):
+                    compress_romfs(source, output)
+            self.assertFalse(output.exists())
+
     def test_existing_archive_is_not_deleted(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
