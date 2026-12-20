@@ -317,7 +317,10 @@ probe_program = """#include <stdbool.h>
 #include <stddef.h>
 #define RAW_NO_PROBE UINT32_MAX
 static bool allow_mapped = true;
-static bool page_mapped(const void *p) { (void)p; return allow_mapped; }
+static const void *blocked_address = NULL;
+static bool page_mapped(const void *p) {
+    return allow_mapped && p != blocked_address;
+}
 """ + probe_helper + """
 int main(void) {
     uint32_t storage[128] = {0};
@@ -334,6 +337,13 @@ int main(void) {
     allow_mapped = true;
     if (!raw_probe(p, 128, 0, &at, &a, &b)) return 6;
     if (at != 8 || a != 7 || b != 9) return 7;
+    /* A mapped first word does not imply that the final probe word is mapped. */
+    blocked_address = p + 95;
+    if (raw_probe(p, 128, 0, &at, &a, &b)) return 8;
+    blocked_address = p + 32;
+    if (raw_probe(p, 128, 0, &at, &a, &b)) return 9;
+    blocked_address = NULL;
+    if (!raw_probe(p, 128, 0, &at, &a, &b)) return 10;
     return 0;
 }
 """
