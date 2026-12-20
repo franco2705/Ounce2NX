@@ -344,6 +344,25 @@ class RomfsArchiveTests(unittest.TestCase):
                 compress_romfs(source, output)
             self.assertFalse(target.exists())
 
+    def test_source_mutation_during_compression_rejects_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            member = source / "file.bin"
+            member.write_bytes(b"original")
+            output = root / "backup.zip"
+            real_copy = shutil.copyfileobj
+
+            def mutate_during_copy(src, dst, length=0):
+                real_copy(src, dst, length)
+                member.write_bytes(b"changed while compressing")
+
+            with mock.patch("romfs_archive.shutil.copyfileobj", side_effect=mutate_during_copy):
+                with self.assertRaisesRegex(IOError, "source changed during compression"):
+                    compress_romfs(source, output)
+            self.assertFalse(output.exists())
+
     def test_symlink_swap_before_compression_does_not_read_target(self):
         if not hasattr(os, "O_NOFOLLOW"):
             self.skipTest("O_NOFOLLOW unavailable")
