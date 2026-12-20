@@ -353,6 +353,10 @@ int main(void) {
     if (!raw_probe(p, 256, 128, &at, &a, &b)) return 13;
     if (at != 40 || a != 11 || b != 13) return 14;
     if (raw_probe(p, 255, 128, &at, &a, &b)) return 15;
+    /* Huge lengths must not wrap the loop's induction variable. Start
+       beyond the representable final increment, with no memory reads. */
+    if (raw_probe(p, UINT64_MAX, UINT64_MAX - 127, &at, &a, &b)) return 16;
+    if (raw_probe(p, UINT64_MAX, UINT64_MAX, &at, &a, &b)) return 17;
     return 0;
 }
 """
