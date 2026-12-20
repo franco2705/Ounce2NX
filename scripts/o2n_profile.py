@@ -89,11 +89,11 @@ def perf_profile_value(v):
 def movie_problem(k, v):
     """Why v is not a value of movie_size or movie_fps, or None."""
     if k == "movie_size":
-        m = re.fullmatch(r"(\d+)x(\d+)", v)
+        m = re.fullmatch(r"([0-9]{1,4})x([0-9]{1,4})", v)
         if not m or not all(16 <= int(x) <= mx for x, mx in zip(m.groups(), MOVIE_MAX)):
             return "movie_size must be WIDTHxHEIGHT, at most %dx%d, such as 960x540" % MOVIE_MAX
     elif k == "movie_fps":
-        if v != "original" and not (v.isdigit() and 1 <= int(v) <= 240):
+        if v != "original" and not (re.fullmatch(r"[0-9]{1,3}", v) and 1 <= int(v) <= 240):
             return "movie_fps must be a frame rate (such as 30) or original"
     return None
 
@@ -119,8 +119,15 @@ def versions(path):
         names = os.listdir(vdir) if vdir else []
     except OSError:
         return []
+    # version_dir reconstructs paths from integers. Ignore noncanonical names
+    # such as 001, which would otherwise point to a different directory.
     return sorted(int(n) for n in names
-                  if n.isdigit() and os.path.isdir(os.path.join(vdir, n)))
+                  if version_number(n) and os.path.isdir(os.path.join(vdir, n)))
+
+
+def version_number(text):
+    """Whether text is a canonical decimal version usable as a folder name."""
+    return re.fullmatch(r"0|[1-9][0-9]{0,9}", text) is not None
 
 
 def version_dir(path, version=None):
@@ -173,7 +180,7 @@ def dump_version(exefs):
         return None
     if os.path.basename(up) == "base":
         return 0
-    if os.path.basename(up).isdigit() and os.path.basename(os.path.dirname(up)) == "updates":
+    if version_number(os.path.basename(up)) and os.path.basename(os.path.dirname(up)) == "updates":
         return int(os.path.basename(up))
     return None
 
@@ -193,7 +200,7 @@ def chosen_version(path):
         return None
     folder, _, v = os.environ.get(PIN_ENV, "").rpartition(":")
     if folder and folder == os.path.basename(os.path.normpath(profile_folder(path))) and \
-            v.isdigit() and int(v) in vs:
+            version_number(v) and int(v) in vs:
         return int(v)
     return local_version(path)
 
