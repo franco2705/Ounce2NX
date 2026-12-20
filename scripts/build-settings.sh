@@ -27,6 +27,16 @@ fi
 for tool in cmake ninja; do
     command -v "$tool" >/dev/null 2>&1 || { echo "build-settings: missing $tool" >&2; exit 1; }
 done
+if [ "$target" = switch ]; then
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo "build-settings: missing python3 (required for NRO validation)" >&2
+        exit 1
+    fi
+    if ! python3 -I -c 'import pathlib, struct' >/dev/null 2>&1; then
+        echo "build-settings: python3 cannot run the NRO validator" >&2
+        exit 1
+    fi
+fi
 case "$target" in
 switch)
     # shellcheck disable=SC1091
