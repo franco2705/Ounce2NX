@@ -266,7 +266,9 @@ static void count_file(const O2nRomfsServe *s, const O2nRomfsImage *img, const O
         __atomic_add_fetch(&st->reads, 1, __ATOMIC_RELAXED);
     }
     __atomic_add_fetch(&st->bytes, sp->len, __ATOMIC_RELAXED);
-    if (__atomic_exchange_n(&st->seen, 1, __ATOMIC_RELAXED) == 0) {
+    /* Once logged, avoid a read-modify-write on every read of this file. */
+    if (!__atomic_load_n(&st->seen, __ATOMIC_RELAXED) &&
+        __atomic_exchange_n(&st->seen, 1, __ATOMIC_RELAXED) == 0) {
         uint32_t n = __atomic_add_fetch(&g_touched, 1, __ATOMIC_RELAXED);
         O2N_INFO("romfs: first read of %s: 0x%lx bytes at +0x%lx of 0x%lx (file %u of %u "
                  "read)",
@@ -631,7 +633,8 @@ static uint32_t own_read(const O2nRomfsServe *s, uint32_t entry, uint64_t off, u
 static uint32_t pack_read(uint32_t entry, uint32_t k, uint64_t off, uint64_t pack, uint64_t addr,
                           uint64_t size)
 {
-    if (k < O2N_ROVL_MAX && !__atomic_exchange_n(&g_ovl_seen[k], 1, __ATOMIC_RELAXED)) {
+    if (k < O2N_ROVL_MAX && !__atomic_load_n(&g_ovl_seen[k], __ATOMIC_RELAXED) &&
+        !__atomic_exchange_n(&g_ovl_seen[k], 1, __ATOMIC_RELAXED)) {
         O2N_INFO("romfs: %s: first read of overlay range %u (at +0x%lx), served from %s",
                  name_of(&g_base, entry), k, (unsigned long)off, O2N_ROVL_NAME);
     }
