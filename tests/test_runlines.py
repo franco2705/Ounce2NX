@@ -25,6 +25,14 @@ class RunlinesTests(unittest.TestCase):
             self.assertIn("game threads waited 3 x 5 ms for memory", report)
             self.assertTrue(any("10/20/30" in line for line in report))
 
+    def test_multiple_wrapped_lines_and_tag_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "log"
+            path.write_text("I pace: first\nI pace:   second\nI pace:   third\n"
+                            "I mem:   separate\nplain\n", encoding="utf-8")
+            self.assertEqual(list(runlines.joined(path)),
+                             ["I pace: first second third", "I mem:   separate", "plain"])
+
     def test_invalid_from_argument(self):
         for args in (["runlines", "--from"], ["runlines", "--from", "bad"],
                      ["runlines", "--from", "-1"]):
