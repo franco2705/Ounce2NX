@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Source from the repository root:
-#   source scripts/env.sh
+# Source from any directory:
+#   source /path/to/Ounce2NX/scripts/env.sh
 # Sourced into the caller's shell, so it must not change shell options.
 
-O2N_ROOT="${O2N_ROOT:-$(pwd)}"
+O2N_ROOT="${O2N_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)}"
 export O2N_ROOT
 
 if [ -f "$O2N_ROOT/.env" ]; then
