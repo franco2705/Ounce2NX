@@ -748,11 +748,14 @@ void o2n_romfs_overlay_start(const char *path)
     }
     s64 size = 0;
     Result rc = fsFsOpenFile(sd, path + strlen(dev), FsOpenMode_Read, &g_ovl_file);
-    if (R_SUCCEEDED(rc)) {
-        rc = fsFileGetSize(&g_ovl_file, &size);
-    }
     if (R_FAILED(rc)) {
         O2N_ERR("romfs: open %s: 0x%x; the game's own bytes are served", path, rc);
+        return;
+    }
+    rc = fsFileGetSize(&g_ovl_file, &size);
+    if (R_FAILED(rc) || size < 0) {
+        O2N_ERR("romfs: size of %s unavailable (0x%x); the game's own bytes are served", path, rc);
+        fsFileClose(&g_ovl_file);
         return;
     }
     size_t tab = O2N_ROVL_HEADER + (size_t)O2N_ROVL_MAX * O2N_ROVL_ENTRY;
@@ -772,7 +775,7 @@ void o2n_romfs_overlay_start(const char *path)
     } else {
         snprintf(err, sizeof(err), "cannot read its entry table");
     }
-    uint32_t kept = 0, files = 0, last = UINT32_MAX;
+    uint32_t kept = 0, files = 0;
     uint64_t bytes = 0;
     for (int i = 0; i < n; i++) {
         const O2nRomfsFile *file = o2n_romfs_find_file(&g_img, g_names, ents[i].path);
@@ -794,8 +797,6 @@ void o2n_romfs_overlay_start(const char *path)
         }
         g_ovl[at] = (O2nRovl){e, ents[i].offset, ents[i].length, ents[i].data};
         kept++;
-        files += e != last;
-        last = e;
         bytes += ents[i].length;
     }
     free(ents);
@@ -808,6 +809,9 @@ void o2n_romfs_overlay_start(const char *path)
         free(g_ovl);
         g_ovl = NULL;
         return;
+    }
+    for (uint32_t i = 0; i < kept; i++) {
+        files += i == 0 || g_ovl[i - 1].entry != g_ovl[i].entry;
     }
     O2nRomfsHandle h = {.session = g_ovl_file.s.session, .object = g_ovl_file.s.object_id};
     o2n_romfs_io_set_overlay(g_ovl, kept, &h);
