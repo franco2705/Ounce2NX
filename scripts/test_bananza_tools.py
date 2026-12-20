@@ -95,6 +95,19 @@ class BananzaPresetTests(unittest.TestCase):
                 build(source, output, "ultra")
             self.assertFalse(target.exists())
 
+    def test_conflicting_folder_declarations_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "game"
+            source.mkdir()
+            (source / "profile.ini").write_text(
+                "folder = bananza\\nfolder = another-game\\n", encoding="utf-8"
+            )
+            destination = root / "generated"
+            with self.assertRaisesRegex(ValueError, "exactly one"):
+                build(source, destination, "ultra")
+            self.assertFalse(destination.exists())
+
     def test_refuse_overwrite_and_nested_destination(self):
         source = ROOT / "games" / "bananza"
         with tempfile.TemporaryDirectory() as tmp:
