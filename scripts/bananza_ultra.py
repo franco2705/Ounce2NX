@@ -71,9 +71,14 @@ def build(source, output, preset):
         text = path.read_text(encoding="utf-8")
         pat = r"(?m)^(option[ \t]*=[ \t]*" + group + r":([\w-]+)[ \t]+)(on|off)(\b.*)$"
         matches = list(re.finditer(pat, text))
-        if sum(m[2] == choice for m in matches) != 1:
+        selected_count = 0
+        enabled_count = 0
+        for match in matches:
+            selected_count += match[2] == choice
+            enabled_count += match[3] == "on"
+        if selected_count != 1:
             raise ValueError("Expected exactly one option " + group + ":" + choice)
-        if sum(m[3] == "on" for m in matches) != 1:
+        if enabled_count != 1:
             raise ValueError("Ambiguous enabled option: " + group)
         text = re.sub(pat, lambda m: m[1] + ("on" if m[2] == choice else "off") + m[4], text)
         changes["patches/" + filename] = text
