@@ -104,6 +104,7 @@ def build(source, output, preset):
         # completed staging directory into that reserved empty directory.
         # Keep the reservation until the final rename to avoid overwrites.
         output.mkdir(exist_ok=False)
+        reservation = output.stat()
         try:
             # POSIX rename replaces an empty directory atomically; it never
             # exposes a partially populated destination.
@@ -115,7 +116,15 @@ def build(source, output, preset):
                 for item in staged.iterdir():
                     item.rename(output / item.name)
         except Exception:
-            shutil.rmtree(output)
+            # Never remove a directory substituted by another process.
+            try:
+                current = output.lstat()
+                if (current.st_dev, current.st_ino) == (
+                    reservation.st_dev, reservation.st_ino
+                ) and stat.S_ISDIR(current.st_mode):
+                    shutil.rmtree(output)
+            except FileNotFoundError:
+                pass
             raise
     return output
 
