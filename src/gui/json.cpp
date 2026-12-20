@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
 
 namespace o2n::gui::json
 {
@@ -143,20 +144,43 @@ struct Reader
         if (p < end && *p == '-') {
             p++;
         }
-        bool digits = false;
-        while (p < end && ((*p >= '0' && *p <= '9') || *p == '.' || *p == 'e' || *p == 'E' ||
-                           *p == '+' || *p == '-')) {
-            digits = true;
-            p++;
-        }
-        if (!digits) {
+        auto digit = [this]() { return p < end && *p >= '0' && *p <= '9'; };
+        if (!digit()) {
             return fail("bad number");
+        }
+        if (*p == '0') {
+            p++;
+        } else {
+            while (digit()) {
+                p++;
+            }
+        }
+        if (p < end && *p == '.') {
+            p++;
+            if (!digit()) {
+                return fail("bad fraction");
+            }
+            while (digit()) {
+                p++;
+            }
+        }
+        if (p < end && (*p == 'e' || *p == 'E')) {
+            p++;
+            if (p < end && (*p == '+' || *p == '-')) {
+                p++;
+            }
+            if (!digit()) {
+                return fail("bad exponent");
+            }
+            while (digit()) {
+                p++;
+            }
         }
         std::string t(start, p);
         char* stop = nullptr;
         v.type = Value::Type::Number;
         v.n = std::strtod(t.c_str(), &stop);
-        if (!stop || *stop) {
+        if (!stop || *stop || !std::isfinite(v.n)) {
             return fail("bad number");
         }
         return true;
