@@ -46,6 +46,13 @@ static void test_memcmp(void)
                 b[at] ^= 0xff;
             }
         }
+        /* A mismatch in any word of an unrolled block must retain byte order. */
+        for (size_t at = 0; at < 96; at++) {
+            b[offset + at] ^= 0x80;
+            assert(sign(o2n_memcmp(a + offset, b + offset, 96)) ==
+                   sign(memcmp(a + offset, b + offset, 96)));
+            b[offset + at] ^= 0x80;
+        }
     }
 }
 
