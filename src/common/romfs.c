@@ -224,8 +224,16 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
         }
         f->entry_offset = file_table;
         file_table += FILE_ENTRY + align4(f->name_len);
+        if (part > UINT64_MAX - 15) {
+            o2n_snprintf(err, errsz, "RomFS file data is too large");
+            goto out;
+        }
         part = (part + 15) & ~(uint64_t)15;
         f->data = part;
+        if (f->size > UINT64_MAX - part) {
+            o2n_snprintf(err, errsz, "RomFS file data is too large");
+            goto out;
+        }
         part += f->size;
     }
     /* Children in path order: link from the back. */
@@ -239,10 +247,18 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     }
 
     uint32_t dbk = o2n_romfs_buckets(nd), fbk = o2n_romfs_buckets(nf);
+    if (part > UINT64_MAX - O2N_ROMFS_PARTITION - 3) {
+        o2n_snprintf(err, errsz, "RomFS file data is too large");
+        goto out;
+    }
     uint64_t dir_hash_ofs = (O2N_ROMFS_PARTITION + part + 3) & ~(uint64_t)3;
     uint64_t meta_size = (uint64_t)dbk * 4 + dir_table + (uint64_t)fbk * 4 + file_table;
     if (meta_size > UINT32_MAX) {
         o2n_snprintf(err, errsz, "RomFS metadata too large");
+        goto out;
+    }
+    if (meta_size > UINT64_MAX - dir_hash_ofs) {
+        o2n_snprintf(err, errsz, "RomFS image is too large");
         goto out;
     }
     img->meta = (uint8_t *)malloc(meta_size);
