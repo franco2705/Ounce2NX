@@ -632,21 +632,29 @@ uint64_t o2n_rovl_piece(const O2nRovl *ov, uint32_t n, uint32_t entry, uint64_t 
 {
     *pack = UINT64_MAX;
     *index = UINT32_MAX;
-    for (uint32_t i = 0; i < n; i++) {
-        const O2nRovl *r = &ov[i];
-        if (r->entry < entry || (r->entry == entry && r->offset + r->length <= off)) {
-            continue;
+    /* Find the first range for this entry whose end is after off. The
+       overlay table is sorted by entry and offset, with no overlaps. */
+    uint32_t lo = 0, hi = n;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        const O2nRovl *r = &ov[mid];
+        if (r->entry < entry ||
+            (r->entry == entry && r->offset <= off && off - r->offset >= r->length)) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
-        if (r->entry > entry || r->offset >= off + len) {
-            break; /* the rest of the read is the file's own */
-        }
-        if (r->offset > off) {
-            return r->offset - off;
-        }
-        uint64_t in = off - r->offset, left = r->length - in;
-        *pack = r->data + in;
-        *index = i;
-        return left < len ? left : len;
     }
-    return len;
+    if (lo == n || ov[lo].entry != entry) {
+        return len;
+    }
+    const O2nRovl *r = &ov[lo];
+    if (r->offset > off) {
+        uint64_t gap = r->offset - off;
+        return gap < len ? gap : len;
+    }
+    uint64_t in = off - r->offset, left = r->length - in;
+    *pack = r->data + in;
+    *index = lo;
+    return left < len ? left : len;
 }
