@@ -7,10 +7,17 @@ O2N_ROOT="${O2N_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)}
 export O2N_ROOT
 
 if [ -f "$O2N_ROOT/.env" ]; then
-    set -a
+    # Preserve the caller's allexport setting while exporting .env values.
+    case $- in
+        *a*) _o2n_allexport_was_set=1 ;;
+        *)   _o2n_allexport_was_set=0; set -a ;;
+    esac
     # shellcheck disable=SC1091
     . "$O2N_ROOT/.env"
-    set +a
+    if [ "$_o2n_allexport_was_set" -eq 0 ]; then
+        set +a
+    fi
+    unset _o2n_allexport_was_set
 fi
 
 if [ -z "${DEVKITPRO:-}" ]; then
