@@ -20,6 +20,7 @@ for source in src/common/*.c; do
         "$cc" -std=gnu11 -Wall -Wextra -Werror -Iinclude -fsyntax-only "$source"
     fi
 done
+python3 -I scripts/nvn-entry-order.py --check
 python3 -m unittest discover -s tests -v
 "$cxx" -std=c++17 -Wall -Wextra -Werror src/gui/json.cpp tests/test_gui_json.cpp -o "$tmp/gui_json"
 "$tmp/gui_json"
