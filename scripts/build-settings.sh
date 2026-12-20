@@ -8,6 +8,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 target=${1:-switch}
+# Reject unsupported modes before checking dependencies or touching the build.
+if [ "$#" -gt 1 ]; then
+    echo "build-settings: expected at most one target (switch or desktop)" >&2
+    exit 2
+fi
+case "$target" in
+    switch|desktop) ;;
+    *)
+        echo "build-settings: switch or desktop" >&2
+        exit 2
+        ;;
+esac
 if [ ! -f external/borealis/library/CMakeLists.txt ]; then
     echo "build-settings: external/borealis is missing; run ./scripts/bootstrap.sh" >&2
     exit 1
@@ -37,9 +49,5 @@ desktop)
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address" >/dev/null
     fi
     ninja -C "$out" o2n-settings
-    ;;
-*)
-    echo "build-settings: switch or desktop" >&2
-    exit 2
     ;;
 esac
