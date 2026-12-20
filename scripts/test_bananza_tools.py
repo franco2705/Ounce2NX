@@ -72,6 +72,19 @@ class BananzaPresetTests(unittest.TestCase):
                 build(alias, destination, "ultra")
             self.assertFalse(destination.exists())
 
+    def test_folder_declaration_must_not_span_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "game"
+            source.mkdir()
+            (source / "profile.ini").write_text(
+                "folder\\n= bananza\\nrender = 640x360\\n", encoding="utf-8"
+            )
+            output = root / "generated"
+            with self.assertRaisesRegex(ValueError, "Bananza folder declaration"):
+                build(source, output, "ultra")
+            self.assertFalse(output.exists())
+
     def test_duplicate_folder_declaration_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
