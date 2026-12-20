@@ -1,6 +1,8 @@
 """Shader compilation deduplication must preserve the compiler stage."""
 import contextlib
+import hashlib
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -13,6 +15,27 @@ import o2n_shbuild as shbuild
 
 
 class ShaderGroupTests(unittest.TestCase):
+    def test_cache_checks_stage_and_accepts_legacy_records(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for folder in ("comp", "glsl", "dksh"):
+                (root / folder).mkdir()
+            data = b"shader source"
+            (root / "glsl/k.glsl").write_bytes(data)
+            (root / "dksh/k.dksh").write_bytes(b"compiled")
+            memo = {"glsl": hashlib.sha1(data).hexdigest(), "uam": "tool", "rc": 0,
+                    "stage": "vs"}
+            path = root / "comp/k.json"
+            path.write_text(json.dumps(memo))
+            compiler = shbuild.Compiler.__new__(shbuild.Compiler)
+            compiler.opts = SimpleNamespace(work=work, maxregs={})
+            compiler.uam_hash = "tool"
+            self.assertIsNotNone(compiler.reused({"key": "k", "stage": "vs"}))
+            self.assertIsNone(compiler.reused({"key": "k", "stage": "ps"}))
+            del memo["stage"]
+            path.write_text(json.dumps(memo))
+            self.assertIsNotNone(compiler.reused({"key": "k", "stage": "vs"}))
+
     def test_reuses_any_cached_member_of_group(self):
         with tempfile.TemporaryDirectory() as work:
             dksh = Path(work) / "dksh"
