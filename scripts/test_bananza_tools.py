@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression tests for Bananza presets and RomFS backup."""
 import hashlib
+import shutil
 from pathlib import Path
 import tempfile
 import unittest
@@ -107,6 +108,22 @@ class BananzaPresetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exactly one"):
                 build(source, destination, "ultra")
             self.assertFalse(destination.exists())
+
+    def test_duplicate_selected_patch_option_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "game"
+            shutil.copytree(ROOT / "games" / "bananza", source)
+            patch = source / "patches" / "70-shadow.ini"
+            lines = patch.read_text(encoding="utf-8").splitlines(keepends=True)
+            selected = [line for line in lines if line.startswith("option = shadow:off ")]
+            self.assertEqual(len(selected), 1)
+            with patch.open("a", encoding="utf-8") as stream:
+                stream.write("\\n" + selected[0])
+            output = root / "generated"
+            with self.assertRaisesRegex(ValueError, "exactly one option"):
+                build(source, output, "ultra")
+            self.assertFalse(output.exists())
 
     def test_refuse_overwrite_and_nested_destination(self):
         source = ROOT / "games" / "bananza"
