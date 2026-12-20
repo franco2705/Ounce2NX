@@ -26,20 +26,22 @@ PREFIX = re.compile(r"^([A-Z]) ([^:]+):( {3})?(.*)$")
 def joined(path):
     """The log's lines with wrapped continuations ("<tag>:   ...") joined to
     the line before when that line has the same tag and is not complete."""
-    pending = None
+    tag = None
+    parts = []
     with open(path, errors="replace") as f:
         for raw in f:
             line = raw.rstrip("\n")
             m = PREFIX.match(line)
-            if (m and m.group(3) and pending and pending[0] == m.group(2) and
+            if (m and m.group(3) and parts and tag == m.group(2) and
                     not START.search(line)):
-                pending = (pending[0], pending[1] + " " + m.group(4))
+                parts.append(m.group(4))
                 continue
-            if pending:
-                yield pending[1]
-            pending = (m.group(2) if m else "", line)
-    if pending:
-        yield pending[1]
+            if parts:
+                yield " ".join(parts)
+            tag = m.group(2) if m else ""
+            parts = [line]
+    if parts:
+        yield " ".join(parts)
 
 
 # Lines that begin a record even though they start with three spaces.
