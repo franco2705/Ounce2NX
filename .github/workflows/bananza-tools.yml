@@ -44,7 +44,13 @@ jobs:
         run: |
           mkdir -p external/borealis/library app/build/settings-ui build
           touch external/borealis/library/CMakeLists.txt app/build/settings-ui/build.ninja
-          printf 'new-build' > app/build/settings-ui/Ounce2NX.nro
+          python3 - <<'PY'
+          from pathlib import Path
+          image = bytearray(0x80)
+          image[0x10:0x14] = b'NRO0'
+          image[0x18:0x1c] = (0x80).to_bytes(4, 'little')
+          Path('app/build/settings-ui/Ounce2NX.nro').write_bytes(image)
+          PY
           chmod 644 app/build/settings-ui/Ounce2NX.nro
           printf 'old-build' > build/Ounce2NX.nro
           tools_dir="$(mktemp -d)"
@@ -52,7 +58,7 @@ jobs:
           printf '#!/bin/sh\nexit 0\n' > "$tools_dir/ninja"
           chmod +x "$tools_dir/ninja"
           PATH="$tools_dir:$PATH" bash scripts/build-settings.sh switch
-          test "$(cat build/Ounce2NX.nro)" = new-build
+          python3 -I scripts/validate_nro.py build/Ounce2NX.nro
           test "$(stat -c %a build/Ounce2NX.nro)" = 644
           test -z "$(find build -maxdepth 1 -name '.Ounce2NX.nro.*' -print -quit)"
           printf 'previous-good' > build/Ounce2NX.nro
@@ -63,6 +69,12 @@ jobs:
           fi
           test "$(cat build/Ounce2NX.nro)" = previous-good
           test -z "$(find build -maxdepth 1 -name '.Ounce2NX.nro.*' -print -quit)"
+          printf 'not-an-nro' > app/build/settings-ui/Ounce2NX.nro
+          if PATH="$tools_dir:$PATH" bash scripts/build-settings.sh switch; then
+            echo "expected malformed NRO to fail" >&2
+            exit 1
+          fi
+          test "$(cat build/Ounce2NX.nro)" = previous-good
           : > app/build/settings-ui/Ounce2NX.nro
           if PATH="$tools_dir:$PATH" bash scripts/build-settings.sh switch; then
             echo "expected empty NRO to fail" >&2
@@ -116,7 +128,7 @@ jobs:
       - name: Verify public tree excludes private game files and keys
         run: bash scripts/check-public-tree.sh
       - name: Compile Python tools
-        run: python -m compileall -q scripts/bananza_ultra.py scripts/romfs_archive.py scripts/test_bananza_tools.py scripts/test_nvn_overlap.py
+        run: python -m compileall -q scripts/bananza_ultra.py scripts/romfs_archive.py scripts/test_bananza_tools.py scripts/test_nvn_overlap.py scripts/validate_nro.py
       - name: Test NVN overlap arithmetic with GCC and UBSan
         env:
           CC: gcc
