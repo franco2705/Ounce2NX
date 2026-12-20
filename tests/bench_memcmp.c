@@ -5,6 +5,7 @@
 #include "o2n/util.h"
 
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 #include <time.h>
 
@@ -17,6 +18,21 @@ static int byte_compare(const void *a, const void *b, size_t n)
         }
     }
     return 0;
+}
+
+static int word_compare(const void *a, const void *b, size_t n)
+{
+    const unsigned char *x = a, *y = b;
+    while (n >= 8) {
+        uint64_t u, v;
+        __builtin_memcpy(&u, x, 8);
+        __builtin_memcpy(&v, y, 8);
+        if (u != v) break;
+        x += 8;
+        y += 8;
+        n -= 8;
+    }
+    return byte_compare(x, y, n);
 }
 
 static double measure(int (*compare)(const void *, const void *, size_t),
@@ -43,7 +59,8 @@ int main(void)
     memcpy(b, a, sizeof(a));
     for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
         size_t n = sizes[i];
-        printf("%zu bytes: byte %.2f ns, o2n %.2f ns\n", n,
-               measure(byte_compare, a, b, n), measure(o2n_memcmp, a, b, n));
+        printf("%zu bytes: byte %.2f ns, word %.2f ns, o2n %.2f ns\n", n,
+               measure(byte_compare, a, b, n), measure(word_compare, a, b, n),
+               measure(o2n_memcmp, a, b, n));
     }
 }
