@@ -228,10 +228,14 @@ def matching_version(path, exefs):
     v = dump_version(exefs)
     if v in vs:
         return v
+    # The same dump is compared with several versions. Read each module
+    # header (and the NRR list) at most once during this search.
+    cache = {}
     for v in reversed(vs):
-        ids = [m for m, _ in module_ids(path, v) if not m.startswith("nro")]
-        if ids and dump_mismatch(path, exefs, v) is None and \
-                any(nso_module_id(os.path.join(exefs, m)) is not None for m in ids):
+        modules = module_ids(path, v)
+        ids = [m for m, _ in modules if not m.startswith("nro")]
+        if ids and _module_mismatch(modules, exefs, cache) is None and \
+                any(cache[m] is not None for m in ids):
             return v
     return None
 
@@ -519,23 +523,30 @@ def nrr_hashes(romfs):
     return out if found else None
 
 
+def _module_mismatch(modules, exefs, cache):
+    """Compare module IDs, caching reads for this ExeFS directory."""
+    for mod, want in modules:
+        if mod.startswith("nro"):
+            if None not in cache:
+                romfs = os.path.join(os.path.dirname(os.path.normpath(exefs)), "romfs")
+                cache[None] = nrr_hashes(romfs)
+            listed = cache[None]
+            if listed is not None and want not in listed:
+                return mod
+        else:
+            if mod not in cache:
+                cache[mod] = nso_module_id(os.path.join(exefs, mod))
+            have = cache[mod]
+            if have is not None and have[:len(want) // 2].hex() != want:
+                return mod
+    return None
+
+
 def dump_mismatch(path, exefs, version=None):
     """The first module of the profile's module_id lines (of `version`, for a
     profile of several versions) that this dump holds in another build, or
     None."""
-    romfs = os.path.join(os.path.dirname(os.path.normpath(exefs)), "romfs")
-    listed = False  # read once
-    for mod, want in module_ids(path, version):
-        if mod.startswith("nro"):
-            if listed is False:
-                listed = nrr_hashes(romfs)
-            if listed is not None and want not in listed:
-                return mod
-        else:
-            have = nso_module_id(os.path.join(exefs, mod))
-            if have is not None and have[:len(want) // 2].hex() != want:
-                return mod
-    return None
+    return _module_mismatch(module_ids(path, version), exefs, {})
 
 
 def wrong_update(version):
