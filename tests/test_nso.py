@@ -14,6 +14,13 @@ class NsoTests(unittest.TestCase):
         self.assertEqual(nso.lz4_block(b"\x30abc", 3), b"abc")
         self.assertEqual(nso.lz4_block(b"\x10a\x01\x00", 5), b"aaaaa")
 
+    def test_long_overlapping_match(self):
+        # Three literals, offset three, then a match extended by 255.
+        block = b"\x3fabc\x03\x00\xff\x02"
+        length = 15 + 255 + 2 + 4
+        self.assertEqual(nso.lz4_block(block, 3 + length),
+                         b"abc" + (b"abc" * ((length + 2) // 3))[:length])
+
     def test_malformed_blocks_raise_value_error(self):
         for data, size in ((b"\xf0", 15), (b"\x30ab", 3), (b"\x10a\x01", 5),
                            (b"\x10a\x00\x00", 5), (b"\x10a\x01\x00", 2),
