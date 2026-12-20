@@ -38,8 +38,12 @@ def compress_romfs(source, output):
     ):
         parent = Path(directory)
         for name in dirs:
-            if (parent / name).is_symlink():
+            p = parent / name
+            mode = p.lstat().st_mode
+            if stat.S_ISLNK(mode):
                 raise ValueError("Symlinks are not supported")
+            if not stat.S_ISDIR(mode):
+                raise ValueError("RomFS directory changed during traversal: " + str(p))
         for name in names:
             p = parent / name
             mode = p.lstat().st_mode
