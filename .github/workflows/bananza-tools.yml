@@ -54,6 +54,21 @@ jobs:
           assert "$(filter-out -std=gnu11,$(CFLAGS))" in cxxflags
           assert "-std=gnu++17" in cxxflags
           PY
+      - name: Reject host compiler masquerading as devkitA64
+        run: |
+          fake_sdk="$(mktemp -d)"
+          trap 'rm -rf "$fake_sdk"' EXIT
+          mkdir -p "$fake_sdk/devkitA64/bin"
+          for compiler in gcc g++; do
+            printf '#!/bin/sh\nif [ "$1" = "-dumpmachine" ]; then echo x86_64-linux-gnu; else echo 14.2.0; fi\n' > "$fake_sdk/devkitA64/bin/aarch64-none-elf-$compiler"
+            chmod +x "$fake_sdk/devkitA64/bin/aarch64-none-elf-$compiler"
+          done
+          set +e
+          output="$(DEVKITPRO="$fake_sdk" bash scripts/bootstrap.sh 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 1
+          [[ "$output" == *"unexpected target (x86_64-linux-gnu)"* ]]
       - name: Verify bootstrap detects missing ARM64 C++ compiler
         run: |
           fake_sdk="$(mktemp -d)"
