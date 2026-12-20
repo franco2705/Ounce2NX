@@ -91,7 +91,8 @@ if [ -n "$missing" ]; then
     echo "  note: missing$missing; 'make shader-tools' (shader packs) needs them"
 fi
 
-if [ -d "$ROOT/.git" ]; then
+# Git worktrees use a .git file rather than a directory.
+if git -C "$ROOT" rev-parse --is-inside-work-tree 2>/dev/null | grep -qx true; then
     git -C "$ROOT" config core.hooksPath .githooks
 fi
 
