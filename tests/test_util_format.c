@@ -6,8 +6,35 @@
 #include <stdio.h>
 #include <string.h>
 
+static int sign(int n)
+{
+    return (n > 0) - (n < 0);
+}
+
+static void test_memcmp(void)
+{
+    unsigned char a[112], b[112];
+    for (size_t i = 0; i < sizeof(a); i++) {
+        a[i] = (unsigned char)(i * 37);
+    }
+    for (size_t offset = 0; offset < 8; offset++) {
+        memcpy(b, a, sizeof(a));
+        for (size_t n = 0; n <= 96; n++) {
+            assert(o2n_memcmp(a + offset, b + offset, n) == 0);
+            if (n) {
+                size_t at = offset + n - 1;
+                b[at] ^= 0xff;
+                assert(sign(o2n_memcmp(a + offset, b + offset, n)) ==
+                       sign(memcmp(a + offset, b + offset, n)));
+                b[at] ^= 0xff;
+            }
+        }
+    }
+}
+
 int main(void)
 {
+    test_memcmp();
     char actual[256], expected[256];
     int a = o2n_snprintf(actual, sizeof(actual), "%ld %lld %lu %llu %zu %zd %zx",
                          LONG_MIN, LLONG_MIN, ULONG_MAX, ULLONG_MAX, (size_t)123,
