@@ -13,7 +13,12 @@ for source in src/common/*.c; do
     case "$source" in
         src/common/nvn_fmt.c|src/common/nvn_state.c|src/common/nvn_vmap.c) continue ;;
     esac
-    "$cc" -std=gnu11 -Wall -Wextra -Werror -Iinclude -fsyntax-only "$source"
+    if [[ ${O2N_ANALYZE:-0} == 1 ]]; then
+        "$cc" -std=gnu11 -Wall -Wextra -Werror -Iinclude -O0 -fanalyzer \
+            -c "$source" -o "$tmp/analyze.o"
+    else
+        "$cc" -std=gnu11 -Wall -Wextra -Werror -Iinclude -fsyntax-only "$source"
+    fi
 done
 python3 -m unittest discover -s tests -v
 "$cxx" -std=c++17 -Wall -Wextra -Werror src/gui/json.cpp tests/test_gui_json.cpp -o "$tmp/gui_json"
