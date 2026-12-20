@@ -24,6 +24,10 @@ def build(source, output, preset):
         raise ValueError("Source and destination must be separate")
     if output.exists():
         raise FileExistsError(output)
+    if not source.is_dir():
+        raise NotADirectoryError(source)
+    if any(path.is_symlink() for path in source.rglob("*")):
+        raise ValueError("Symlinks are not supported in game profiles")
     profile = (source / "profile.ini").read_text(encoding="utf-8")
     if not re.search(r"(?m)^folder\s*=\s*bananza\s*$", profile):
         raise ValueError("Not a Bananza profile")
@@ -45,7 +49,7 @@ def build(source, output, preset):
             raise ValueError("Ambiguous enabled option: " + group)
         text = re.sub(pat, lambda m: m[1] + ("on" if m[2] == choice else "off") + m[4], text)
         changes["patches/" + filename] = text
-    shutil.copytree(source, output, ignore=shutil.ignore_patterns("local.ini", "copied.json", "build", "__pycache__"))
+    shutil.copytree(source, output, ignore=shutil.ignore_patterns("local.ini", "copied.json", "build", "__pycache__"), symlinks=False)
     for path, text in changes.items():
         (output / path).write_text(text, encoding="utf-8")
     (output / "ULTRA-PRESET.txt").write_text(
