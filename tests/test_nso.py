@@ -1,0 +1,41 @@
+"""Synthetic NSO and LZ4 parser regression tests."""
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import o2n_nso as nso
+
+
+class NsoTests(unittest.TestCase):
+    def test_literals_and_overlapping_match(self):
+        self.assertEqual(nso.lz4_block(b"\x30abc", 3), b"abc")
+        self.assertEqual(nso.lz4_block(b"\x10a\x01\x00", 5), b"aaaaa")
+
+    def test_malformed_blocks_raise_value_error(self):
+        for data, size in ((b"\xf0", 15), (b"\x30ab", 3), (b"\x10a\x01", 5),
+                           (b"\x10a\x00\x00", 5), (b"\x10a\x01\x00", 2),
+                           (b"\x1fa\x01\x00", 20)):
+            with self.subTest(data=data):
+                with self.assertRaises(ValueError):
+                    nso.lz4_block(data, size)
+
+    def test_truncated_nso_segment(self):
+        header = bytearray(0x100)
+        header[:4] = b"NSO0"
+        struct.pack_into("<I", header, 0x10, 0x100)
+        struct.pack_into("<I", header, 0x18, 4)
+        struct.pack_into("<I", header, 0x60, 4)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.nso"
+            path.write_bytes(header + b"abc")
+            with self.assertRaises(ValueError):
+                nso.nso_segments(path)
+            path.write_bytes(header + b"abcd")
+            self.assertEqual(nso.nso_segments(path), b"abcd")
+
+
+if __name__ == "__main__":
+    unittest.main()
