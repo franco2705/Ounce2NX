@@ -38,6 +38,12 @@ int o2n_snprintf(char *dst, size_t dstsz, const char *fmt, ...)
  * result does not fit. */
 bool o2n_path_join(char *dst, size_t dstsz, const char *dir, const char *name);
 
+/* Whether [offset, offset + size) fits within capacity, without overflow. */
+static inline bool o2n_range_fits(uint64_t offset, uint64_t size, uint64_t capacity)
+{
+    return offset <= capacity && size <= capacity - offset;
+}
+
 static inline uint32_t o2n_rd32(const void *p)
 {
     const uint8_t *b = (const uint8_t *)p;
