@@ -41,15 +41,18 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
           makefile = Path("app/Makefile").read_text()
-          # Join Make continuation lines before checking the complete variable.
+          # Normalize Make's backslash-newline continuations.
           normalized = makefile.replace(chr(92) + chr(10), " ")
-          cflags = re.search(r"^CFLAGS[ \\t]*:=([^\\n]+)", normalized, re.M)
-          cxxflags = re.search(r"^CXXFLAGS[ \\t]*:=([^\\n]+)", normalized, re.M)
-          assert cflags and "-std=gnu11" in cflags.group(1)
-          assert cxxflags and "$(filter-out -std=gnu11,$(CFLAGS))" in cxxflags.group(1)
-          assert "-std=gnu++17" in cxxflags.group(1)
+          assignments = {}
+          for line in normalized.splitlines():
+              if ":=" in line:
+                  key, value = line.split(":=", 1)
+                  assignments[key.strip()] = value.strip()
+          assert "-std=gnu11" in assignments["CFLAGS"]
+          cxxflags = assignments["CXXFLAGS"]
+          assert "$(filter-out -std=gnu11,$(CFLAGS))" in cxxflags
+          assert "-std=gnu++17" in cxxflags
           PY
       - name: Validate shell script syntax
         run: |
