@@ -771,6 +771,12 @@ static bool rekind(uint32_t slot, struct NvnVPool *vp, uint64_t off, uint64_t si
     if (!xcovered(vp, lo, hi, XR_DEPTH)) {
         return false;
     }
+    /* A repeated texture can reuse the page kinds already installed.
+       Avoid a GPU mapping ioctl when every page is known to match. */
+    if (o2n_vmap_kind_matches(vp->dkind, lo / O2N_VMAP_PAGE,
+                              hi / O2N_VMAP_PAGE, (uint8_t)kind)) {
+        return true;
+    }
     for (uint32_t i = 0; i < vp->n; i++) {
         const O2nVmapRun *r = &vp->run[i].r;
         if (vp->run[i].pending || !o2n_vmap_overlaps(r, lo, hi)) {
@@ -896,12 +902,7 @@ bool o2n_nvn_vtex_kind_kept(const DkImageLayout *l, uint32_t slot, uint64_t off)
     if (!xcovered(vp, off, hi, XR_DEPTH)) {
         return false;
     }
-    for (uint64_t p = off / O2N_VMAP_PAGE; p < hi / O2N_VMAP_PAGE; p++) {
-        if (vp->dkind[p] != kind) {
-            return false;
-        }
-    }
-    return true;
+    return o2n_vmap_kind_matches(vp->dkind, off / O2N_VMAP_PAGE, hi / O2N_VMAP_PAGE, kind);
 }
 
 bool o2n_nvn_vtex(DkImage *img, const DkImageLayout *l, uint32_t slot, uint64_t off)
