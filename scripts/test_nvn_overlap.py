@@ -8,7 +8,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 source = (ROOT / "src/runtime/nvn.c").read_text()
 match = re.search(
-    r"static bool pkg_ranges_overlap\\(uint64_t a, uint64_t a_size, uint64_t b, uint64_t b_size\\)\\s*\\{",
+    r"static bool pkg_ranges_overlap\(uint64_t a, uint64_t a_size, uint64_t b, uint64_t b_size\)\s*\{",
     source,
 )
 if not match:
