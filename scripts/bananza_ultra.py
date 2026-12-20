@@ -70,17 +70,21 @@ def build(source, output, preset):
         path = source / "patches" / filename
         text = path.read_text(encoding="utf-8")
         pat = r"(?m)^(option[ \t]*=[ \t]*" + group + r":([\w-]+)[ \t]+)(on|off)(\b.*)$"
-        matches = list(re.finditer(pat, text))
         selected_count = 0
         enabled_count = 0
-        for match in matches:
+
+        def rewrite_option(match):
+            nonlocal selected_count, enabled_count
             selected_count += match[2] == choice
             enabled_count += match[3] == "on"
+            return match[1] + ("on" if match[2] == choice else "off") + match[4]
+
+        updated = re.sub(pat, rewrite_option, text)
         if selected_count != 1:
             raise ValueError("Expected exactly one option " + group + ":" + choice)
         if enabled_count != 1:
             raise ValueError("Ambiguous enabled option: " + group)
-        text = re.sub(pat, lambda m: m[1] + ("on" if m[2] == choice else "off") + m[4], text)
+        text = updated
         changes["patches/" + filename] = text
     # Build in a temporary sibling directory so a failed copy never exposes
     # an incomplete profile at the requested destination.
