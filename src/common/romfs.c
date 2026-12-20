@@ -53,6 +53,19 @@ static int by_path(const void *a, const void *b)
     return strcmp(((const Node *)a)->path, ((const Node *)b)->path);
 }
 
+static int by_entry_path(const void *a, const void *b)
+{
+    const O2nRomfsEntry *const *x = a, *const *y = b;
+    return strcmp((*x)->path, (*y)->path);
+}
+
+/* Adjacent sorted entries often share most of their parent directories. */
+static bool previous_has_dir(const O2nRomfsEntry *prev, const char *path, size_t len)
+{
+    return prev && strncmp(prev->path, path, len) == 0 &&
+           (prev->path[len] == '/' || (prev->path[len] == 0 && prev->dir));
+}
+
 static uint32_t align4(uint32_t v)
 {
     return (v + 3) & ~3u;
@@ -121,24 +134,42 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     if (err && errsz) {
         err[0] = 0;
     }
-    /* Upper bounds: every file, and every path component of every entry. */
-    uint32_t max_dirs = 1, nf = 0;
+    /* Sort references first so shared directory prefixes need only one node
+       and one allocation, even in large, deeply nested RomFS trees. */
+    const O2nRomfsEntry **ordered = calloc(count ? count : 1, sizeof(*ordered));
+    if (!ordered) {
+        o2n_snprintf(err, errsz, "out of memory for %u RomFS entries", count);
+        return -1;
+    }
+    uint32_t nf = 0;
     for (uint32_t i = 0; i < count; i++) {
         const char *p = entries[i].path;
         size_t len = p ? strlen(p) : 0;
         if (len >= O2N_ROMFS_PATH_MAX || !pack_path_ok(p, (uint32_t)len)) {
             o2n_snprintf(err, errsz, "bad RomFS path \"%s\"", p ? p : "");
+            free(ordered);
             return -1;
         }
-        for (size_t k = 0; k < len; k++) {
-            max_dirs += p[k] == '/';
-        }
-        max_dirs += entries[i].dir;
+        ordered[i] = &entries[i];
         nf += !entries[i].dir;
+    }
+    qsort(ordered, count, sizeof(*ordered), by_entry_path);
+    uint32_t max_dirs = 1;
+    for (uint32_t i = 0; i < count; i++) {
+        const char *p = ordered[i]->path;
+        const O2nRomfsEntry *prev = i ? ordered[i - 1] : NULL;
+        size_t len = strlen(p);
+        for (size_t k = 0; k <= len; k++) {
+            if (((k < len && p[k] == '/') || (k == len && ordered[i]->dir)) &&
+                !previous_has_dir(prev, p, k)) {
+                max_dirs++;
+            }
+        }
     }
     Node *dirs = (Node *)calloc(max_dirs, sizeof(Node));
     Node *files = (Node *)calloc(nf ? nf : 1, sizeof(Node));
     if (!dirs || !files) {
+        free(ordered);
         free(dirs);
         free(files);
         o2n_snprintf(err, errsz, "out of memory for %u RomFS entries", count);
@@ -153,23 +184,26 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     dirs[0].path[0] = 0;
     nf = 0;
     for (uint32_t i = 0; i < count; i++) {
-        const char *p = entries[i].path;
+        const O2nRomfsEntry *entry = ordered[i];
+        const O2nRomfsEntry *prev = i ? ordered[i - 1] : NULL;
+        const char *p = entry->path;
         size_t len = strlen(p);
         for (size_t k = 0; k <= len; k++) {
-            if ((k < len && p[k] == '/') || (k == len && entries[i].dir)) {
+            if (((k < len && p[k] == '/') || (k == len && entry->dir)) &&
+                !previous_has_dir(prev, p, k)) {
                 dirs[nd++].path = full_path(p, k);
                 if (!dirs[nd - 1].path) {
                     goto out;
                 }
             }
         }
-        if (!entries[i].dir) {
+        if (!entry->dir) {
             files[nf].path = full_path(p, len);
             if (!files[nf].path) {
                 goto out;
             }
-            files[nf].src = i;
-            files[nf].size = entries[i].size;
+            files[nf].src = (uint32_t)(entry - entries);
+            files[nf].size = entry->size;
             nf++;
         }
     }
@@ -330,6 +364,7 @@ out:
         }
         o2n_romfs_free(img);
     }
+    free(ordered);
     free_nodes(dirs, nd);
     free_nodes(files, nf);
     return rc;
