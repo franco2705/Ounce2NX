@@ -173,6 +173,24 @@ class BananzaPresetTests(unittest.TestCase):
                 build(source, output, "ultra")
             self.assertFalse(output.exists())
 
+    def test_multiple_enabled_patch_options_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "game"
+            shutil.copytree(ROOT / "games" / "bananza", source)
+            patch = source / "patches" / "70-shadow.ini"
+            content = patch.read_text(encoding="utf-8")
+            lines = content.splitlines(keepends=True)
+            disabled = [line for line in lines
+                        if line.startswith("option = shadow:") and " off" in line]
+            self.assertTrue(disabled)
+            duplicate = disabled[0].replace(" off", " on", 1)
+            patch.write_text(content + "\n" + duplicate, encoding="utf-8")
+            output = root / "generated"
+            with self.assertRaisesRegex(ValueError, "Ambiguous enabled option"):
+                build(source, output, "ultra")
+            self.assertFalse(output.exists())
+
     def test_duplicate_selected_patch_option_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
