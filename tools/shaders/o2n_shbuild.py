@@ -1211,13 +1211,18 @@ def image_formats(opts, jobs):
             seen[(p[0], int(p[1]))].add(int(p[2], 16))
     byk = {j["key"]: j for j in jobs}
     changed, notes = {}, []
+    last_key, src = None, None
     for (key, slot), fmts in sorted(seen.items()):
         j = byk.get(key)
-        data = read_glsl(opts, key) if j else None
-        if data is None:
+        # Entries are sorted by key, so decompress each shader at most once
+        # even when several of its image slots were observed.
+        if key != last_key:
+            last_key = key
+            data = read_glsl(opts, key) if j else None
+            src = data.decode(errors="replace") if data is not None else None
+        if src is None:
             continue
         handle = 72 + 2 * slot
-        src = data.decode(errors="replace")
         m = re.search(r"layout \(binding = \d+(?:, (\w+))?\) uniform \w*image\w+ (\w*_i_tcb_%X_\w*);"
                       % handle, src)
         if not m or not re.search(r"image(?:Load|Atomic\w*)\(%s\b" % re.escape(m.group(2)), src):
