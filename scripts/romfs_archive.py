@@ -63,7 +63,12 @@ def compress_romfs(source, output):
                 if info.file_size != 0 or archive.read(info) != b"":
                     raise IOError("Empty directory verification failed: " + name)
             for p in files:
-                with p.open("rb") as original, archive.open(p.relative_to(source).as_posix()) as compressed:
+                name = p.relative_to(source).as_posix()
+                # A changed source or truncated archive can be rejected before
+                # reading and hashing the entire member.
+                if archive.getinfo(name).file_size != p.stat().st_size:
+                    raise IOError("Size verification failed: " + str(p))
+                with p.open("rb") as original, archive.open(name) as compressed:
                     if sha256(original) != sha256(compressed):
                         raise IOError("SHA-256 verification failed: " + str(p))
     except BaseException:
