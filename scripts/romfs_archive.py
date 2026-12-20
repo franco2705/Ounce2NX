@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import os
+import shutil
 import stat
 from pathlib import Path
 import zipfile
@@ -65,7 +66,24 @@ def compress_romfs(source, output):
                              compresslevel=6, allowZip64=True) as archive:
             created = True
             for p in files:
-                archive.write(p, p.relative_to(source).as_posix())
+                # Open without following a last-component symlink. Recheck
+                # inode identity after opening to detect replacements between
+                # traversal and compression.
+                observed = p.lstat()
+                if not stat.S_ISREG(observed.st_mode):
+                    raise IOError("RomFS source replaced before compression: " + str(p))
+                flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                fd = os.open(p, flags)
+                with os.fdopen(fd, "rb") as original:
+                    opened = os.fstat(original.fileno())
+                    if not stat.S_ISREG(opened.st_mode) or (
+                        opened.st_dev, opened.st_ino
+                    ) != (observed.st_dev, observed.st_ino):
+                        raise IOError("RomFS source replaced before compression: " + str(p))
+                    with archive.open(p.relative_to(source).as_posix(), "w", force_zip64=True) as member:
+                        shutil.copyfileobj(original, member, length=1024 * 1024)
             for p in empty_dirs:
                 archive.writestr(p.relative_to(source).as_posix() + "/", b"")
         with zipfile.ZipFile(output) as archive:
