@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'scripts/o2n_profile.py'
+      - 'scripts/runlines.py'
       - 'scripts/o2n_nso.py'
       - 'src/gui/json.cpp'
       - 'src/gui/json.hpp'
@@ -14,6 +15,7 @@ on:
   pull_request:
     paths:
       - 'scripts/o2n_profile.py'
+      - 'scripts/runlines.py'
       - 'scripts/o2n_nso.py'
       - 'src/gui/json.cpp'
       - 'src/gui/json.hpp'
