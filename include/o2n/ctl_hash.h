@@ -2,9 +2,19 @@
 
 #include <stdint.h>
 
-/* FNV-1a of a normalized 0x48-byte shader control header, with and without
-   its 16-byte variant ID at 0x20. The caller zeroes bytes 0x30..0x33. */
-static inline void o2n_ctl_hashes(const uint8_t head[0x48], uint64_t *hash, uint64_t *idless)
+/* FNV-1a of a normalized 0x48-byte shader control header. */
+static inline uint64_t o2n_ctl_hash(const uint8_t head[0x48])
+{
+    uint64_t h = UINT64_C(0xcbf29ce484222325);
+    for (unsigned i = 0; i < 0x48; i++) {
+        h = (h ^ head[i]) * UINT64_C(0x100000001b3);
+    }
+    return h;
+}
+
+/* The same hash with the variant ID at 0x20..0x2f zeroed. Used only
+   when a shader is absent from the primary cache. */
+static inline uint64_t o2n_ctl_idless(const uint8_t head[0x48])
 {
     const uint64_t prime = UINT64_C(0x100000001b3);
     uint64_t h = UINT64_C(0xcbf29ce484222325);
@@ -12,14 +22,9 @@ static inline void o2n_ctl_hashes(const uint8_t head[0x48], uint64_t *hash, uint
         h = (h ^ head[i]) * prime;
     }
     /* Sixteen zero bytes multiply the prefix by prime^16 modulo 2^64. */
-    uint64_t same = h * UINT64_C(0x4efe15c813151841);
-    for (unsigned i = 0x20; i < 0x30; i++) {
-        h = (h ^ head[i]) * prime;
-    }
+    h *= UINT64_C(0x4efe15c813151841);
     for (unsigned i = 0x30; i < 0x48; i++) {
         h = (h ^ head[i]) * prime;
-        same = (same ^ head[i]) * prime;
     }
-    *hash = h;
-    *idless = same;
+    return h;
 }
