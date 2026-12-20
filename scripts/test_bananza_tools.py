@@ -224,6 +224,24 @@ class BananzaPresetTests(unittest.TestCase):
                 build(source, output, "ultra")
             self.assertFalse(output.exists())
 
+    def test_posix_profile_publish_is_single_directory_rename(self):
+        if os.name != "posix":
+            self.skipTest("POSIX-only atomic directory replacement")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "generated"
+            original_rename = Path.rename
+            rename_calls = []
+
+            def recorded_rename(path, target):
+                rename_calls.append((path, target))
+                return original_rename(path, target)
+
+            with mock.patch.object(Path, "rename", recorded_rename):
+                build(ROOT / "games" / "bananza", output, "ultra")
+            self.assertEqual(len(rename_calls), 1)
+            self.assertEqual(rename_calls[0][1], output)
+            self.assertTrue((output / "ULTRA-PRESET.txt").is_file())
+
     def test_refuse_overwrite_and_nested_destination(self):
         source = ROOT / "games" / "bananza"
         with tempfile.TemporaryDirectory() as tmp:
