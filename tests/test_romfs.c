@@ -47,6 +47,13 @@ int main(void)
     };
     assert(o2n_romfs_build(entries, 3, &img, error, sizeof(error)) == 0);
     assert(img.file_count == 2 && img.dir_count == 3);
+    const char *names[] = {"folder/a", "folder/b", "empty"};
+    const O2nRomfsFile *found = o2n_romfs_find_file(&img, names, "folder/b");
+    assert(found && found->entry == 1 && found->size == 2);
+    assert(o2n_romfs_find_file(&img, names, "folder/a")->entry == 0);
+    assert(!o2n_romfs_find_file(&img, names, "empty"));
+    assert(!o2n_romfs_find_file(&img, names, "folder/c"));
+    assert(!o2n_romfs_find_file(&img, names, NULL));
     assert(o2n_romfs_span(&img, O2N_ROMFS_PARTITION, 100, &span));
     assert(span.kind == O2N_ROMFS_SPAN_FILE && span.len == 3);
     assert(o2n_romfs_span(&img, O2N_ROMFS_PARTITION + 3, 100, &span));
