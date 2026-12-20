@@ -392,7 +392,7 @@ int main(void) {
     if (at != 47 || a != 0x12345678u || b != 0x87654321u) return 33;
     /* Even with a huge advertised span, a starting offset beyond the
        representable probe-index range must return without dereferencing. */
-    if (raw_probe(p, UINT64_MAX, UINT64_C(0x3ffffff80), &at, &a, &b)) return 34;
+    if (raw_probe(p, UINT64_MAX, UINT64_C(0x3ffffffe0), &at, &a, &b)) return 34;
     return 0;
 }
 """
