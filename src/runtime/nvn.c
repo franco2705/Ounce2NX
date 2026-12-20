@@ -52,6 +52,9 @@ uint32_t g_nvn_vp_runs;
    the same; game threads make no libnx calls). */
 static void dcache_flush(void *addr, size_t size)
 {
+    if (size == 0) {
+        return;
+    }
     uintptr_t a = (uintptr_t)addr & ~(uintptr_t)63, end = (uintptr_t)addr + size;
     __asm__ volatile("dsb ish" ::: "memory");
     for (; a < end; a += 64) {
