@@ -100,12 +100,20 @@ def build(source, output, preset):
             "\nSource unchanged. No guaranteed FPS or stock-clock stability.\n",
             encoding="utf-8",
         )
-        # An exclusive destination reservation prevents overwriting another
-        # process's files; the reserved directory is removed only if ours.
+        # Reserve the destination exclusively, then atomically publish the
+        # completed staging directory into that reserved empty directory.
+        # Keep the reservation until the final rename to avoid overwrites.
         output.mkdir(exist_ok=False)
         try:
-            for item in staged.iterdir():
-                item.rename(output / item.name)
+            # POSIX rename replaces an empty directory atomically; it never
+            # exposes a partially populated destination.
+            if os.name == "posix":
+                staged.rename(output)
+            else:
+                # Windows cannot replace an existing directory with rename.
+                # Preserve exclusive destination ownership on that platform.
+                for item in staged.iterdir():
+                    item.rename(output / item.name)
         except Exception:
             shutil.rmtree(output)
             raise
