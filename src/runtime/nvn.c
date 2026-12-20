@@ -5275,14 +5275,13 @@ static uint64_t key_of(const uint8_t *head, const uint8_t *code, uint32_t ncode)
     return k;
 }
 
-/* The key cache's two hashes of a control section: of its first 0x48 bytes
-   (0x30..0x33 as zero, *head the bytes hashed) and of them without the
-   variant ID (0x20..0x2f). */
-static void ctl_hashes(const uint8_t *ctl, uint8_t head[0x48], uint64_t *hh, uint64_t *same)
+/* Normalize the control section and hash its first 0x48 bytes for the
+   primary cache. The variant-independent hash is needed only on a miss. */
+static void ctl_head_hash(const uint8_t *ctl, uint8_t head[0x48], uint64_t *hh)
 {
     o2n_memcpy(head, ctl, 0x48);
     o2n_memset(head + 0x30, 0, 4);
-    o2n_ctl_hashes(head, hh, same);
+    *hh = o2n_ctl_hash(head);
 }
 
 static uint64_t rd64(const uint8_t *p)
@@ -5462,10 +5461,11 @@ static void code_pool_prekey(uint64_t cpu, const uint8_t *ctl)
                 }
                 uint8_t head[0x48];
                 uint64_t hh, same, k, data = h->gpu + (scpu - lo);
-                ctl_hashes(sctl, head, &hh, &same);
+                ctl_head_hash(sctl, head, &hh);
                 if (shader_cache(data, ncode, hh, &k, 0, 0, 0, NULL)) {
                     continue; /* keyed already (by the game, or another stage record) */
                 }
+                same = o2n_ctl_idless(head);
                 if (o2n_nvn_code_gone(scpu, ncode)) {
                     /* A variant of a shader keyed and given back (shader_key). */
                     if (!shader_cache_by_cpu(scpu, ncode, same, &k)) {
@@ -5556,7 +5556,7 @@ static bool shader_key(const NvnShaderData *sd, uint64_t *key, uint64_t *c1, uin
     }
     uint8_t head[0x48];
     uint64_t hh, same;
-    ctl_hashes(ctl, head, &hh, &same);
+    ctl_head_hash(ctl, head, &hh);
     bool pre = false;
     if (shader_cache(sd->data, ncode, hh, key, 0, 0, 0, &pre)) {
         if (pre) {
@@ -5568,6 +5568,7 @@ static bool shader_key(const NvnShaderData *sd, uint64_t *key, uint64_t *c1, uin
         }
         return true;
     }
+    same = o2n_ctl_idless(head);
     uint64_t cpu = (uint64_t)(uintptr_t)code;
     if (o2n_nvn_code_gone(cpu, ncode)) {
         /* Keyed before and given back since (shader_seen), now under another
