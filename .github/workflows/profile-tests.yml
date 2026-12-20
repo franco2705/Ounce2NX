@@ -7,6 +7,7 @@ on:
       - 'src/gui/json.cpp'
       - 'src/gui/json.hpp'
       - 'tools/host/o2n_romfs_pack.py'
+      - 'tools/host/o2n_nup.py'
       - 'tests/**'
       - '.github/workflows/profile-tests.yml'
   pull_request:
@@ -16,6 +17,7 @@ on:
       - 'src/gui/json.cpp'
       - 'src/gui/json.hpp'
       - 'tools/host/o2n_romfs_pack.py'
+      - 'tools/host/o2n_nup.py'
       - 'tests/**'
       - '.github/workflows/profile-tests.yml'
 jobs:
