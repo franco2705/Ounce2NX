@@ -119,7 +119,7 @@ class BananzaPresetTests(unittest.TestCase):
             selected = [line for line in lines if line.startswith("option = shadow:off ")]
             self.assertEqual(len(selected), 1)
             with patch.open("a", encoding="utf-8") as stream:
-                stream.write("\\n" + selected[0])
+                stream.write("\n" + selected[0].replace(" on ", " off ", 1))
             output = root / "generated"
             with self.assertRaisesRegex(ValueError, "exactly one option"):
                 build(source, output, "ultra")
