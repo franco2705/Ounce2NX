@@ -107,6 +107,22 @@ class RomfsArchiveTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 compress_romfs(source, output)
 
+    def test_symlinked_romfs_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            (source / "file").write_bytes(b"payload")
+            alias = root / "alias"
+            try:
+                alias.symlink_to(source, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable on this platform")
+            output = root / "backup.zip"
+            with self.assertRaises(ValueError):
+                compress_romfs(alias, output)
+            self.assertFalse(output.exists())
+
     def test_existing_archive_is_not_deleted(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
