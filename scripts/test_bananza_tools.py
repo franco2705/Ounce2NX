@@ -120,6 +120,19 @@ class BananzaPresetTests(unittest.TestCase):
                 build(source, output, "ultra")
             self.assertFalse(output.exists())
 
+    def test_duplicate_render_setting_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "game"
+            shutil.copytree(ROOT / "games" / "bananza", source)
+            profile = source / "profile.ini"
+            with profile.open("a", encoding="utf-8") as stream:
+                stream.write("\nrender = 640x360\n")
+            output = root / "generated"
+            with self.assertRaisesRegex(ValueError, "duplicate setting: render"):
+                build(source, output, "ultra")
+            self.assertFalse(output.exists())
+
     def test_render_setting_must_not_span_lines(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
