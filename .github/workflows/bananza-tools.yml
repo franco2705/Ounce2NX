@@ -40,6 +40,27 @@ jobs:
       - name: Validate shell script syntax
         run: |
           find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
+      - name: Verify settings NRO is published atomically
+        run: |
+          mkdir -p external/borealis/library app/build/settings-ui build
+          touch external/borealis/library/CMakeLists.txt app/build/settings-ui/build.ninja
+          printf 'new-build' > app/build/settings-ui/Ounce2NX.nro
+          printf 'old-build' > build/Ounce2NX.nro
+          tools_dir="$(mktemp -d)"
+          trap 'rm -rf "$tools_dir"' EXIT
+          printf '#!/bin/sh\nexit 0\n' > "$tools_dir/ninja"
+          chmod +x "$tools_dir/ninja"
+          PATH="$tools_dir:$PATH" bash scripts/build-settings.sh switch
+          test "$(cat build/Ounce2NX.nro)" = new-build
+          test -z "$(find build -maxdepth 1 -name '.Ounce2NX.nro.*' -print -quit)"
+          printf 'previous-good' > build/Ounce2NX.nro
+          rm app/build/settings-ui/Ounce2NX.nro
+          if PATH="$tools_dir:$PATH" bash scripts/build-settings.sh switch; then
+            echo "expected missing NRO to fail" >&2
+            exit 1
+          fi
+          test "$(cat build/Ounce2NX.nro)" = previous-good
+          test -z "$(find build -maxdepth 1 -name '.Ounce2NX.nro.*' -print -quit)"
       - name: Reject invalid settings build targets before dependency checks
         run: |
           set +e
