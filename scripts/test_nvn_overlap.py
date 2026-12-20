@@ -67,6 +67,25 @@ int main(void) {
         }
         ++count;
     }
+    /* Targeted positive and negative cases: uniformly random 64-bit
+       intervals almost never overlap, so exercise nearby starts explicitly. */
+    for (unsigned i=0; i<100000; ++i) {
+        seed ^= seed >> 12;
+        seed ^= seed << 25;
+        seed ^= seed >> 27;
+        uint64_t a = seed * UINT64_C(2685821657736338717);
+        uint64_t b = a + (uint64_t)(i % 65) - 32;
+        uint64_t an = (uint64_t)(i % 97);
+        uint64_t bn = (uint64_t)((i * 7u) % 97);
+        bool expected = an && bn &&
+            (__uint128_t)a < (__uint128_t)b + bn &&
+            (__uint128_t)b < (__uint128_t)a + an;
+        if (pkg_ranges_overlap(a,an,b,bn) != expected) {
+            fprintf(stderr, "nearby range mismatch at %u\\n", i);
+            return 1;
+        }
+        ++count;
+    }
     printf("NVN overlap range cases: %lu passed\\n", count);
     return 0;
 }
