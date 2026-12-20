@@ -5223,14 +5223,14 @@ static bool shader_cache(uint64_t data, uint32_t ncode, uint64_t head, uint64_t 
                 shader_cpu_set(i, cpu);
                 e->same = same;
                 e->used = insert == 2 ? 2 : 1;
-                g_shader_cache_used++;
+                __atomic_fetch_add(&g_shader_cache_used, 1, __ATOMIC_RELAXED);
                 done = true;
             }
             break;
         }
     }
     if (insert && !done) {
-        g_shader_cache_full++;
+        __atomic_fetch_add(&g_shader_cache_full, 1, __ATOMIC_RELAXED);
     }
     o2n_spin_unlock(&g_shader_cache_lock);
     return done;
