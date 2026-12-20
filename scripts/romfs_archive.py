@@ -30,7 +30,12 @@ def compress_romfs(source, output):
     # Walk each directory once. os.walk provides immediate child names,
     # avoiding a second directory scan to identify empty leaf directories.
     files, empty_dirs = [], []
-    for directory, dirs, names in os.walk(source, followlinks=False):
+    def fail_on_walk_error(error):
+        raise error
+
+    for directory, dirs, names in os.walk(
+        source, followlinks=False, onerror=fail_on_walk_error
+    ):
         parent = Path(directory)
         for name in dirs:
             if (parent / name).is_symlink():
