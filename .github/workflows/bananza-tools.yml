@@ -195,6 +195,20 @@ jobs:
           set -e
           test "$status" -eq 2
           [[ "$output" == *"no positional arguments"* ]]
+      - name: Reject unusable Python before building Switch settings
+        run: |
+          mkdir -p external/borealis/library
+          touch external/borealis/library/CMakeLists.txt
+          tools_dir="$(mktemp -d)"
+          trap 'rm -rf "$tools_dir"' EXIT
+          printf '#!/bin/sh\nexit 1\n' > "$tools_dir/python3"
+          chmod +x "$tools_dir/python3"
+          set +e
+          output="$(PATH="$tools_dir:$PATH" bash scripts/build-settings.sh switch 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 1
+          [[ "$output" == *"python3 cannot run the NRO validator"* ]]
       - name: Reject invalid settings build targets before dependency checks
         run: |
           set +e
