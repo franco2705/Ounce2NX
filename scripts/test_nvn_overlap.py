@@ -32,6 +32,7 @@ program = """#include <stdint.h>
 int main(void) {
     const uint64_t values[] = {0, 1, 2, 3, 15, 16, UINT64_MAX-1, UINT64_MAX};
     unsigned long count = 0;
+    unsigned long overlaps = 0, disjoint = 0, empty = 0;
     for (unsigned a=0; a<8; ++a)
     for (unsigned n=0; n<8; ++n)
     for (unsigned b=0; b<8; ++b)
@@ -45,6 +46,9 @@ int main(void) {
             fprintf(stderr, "range mismatch at %u,%u,%u,%u\\n",a,n,b,m);
             return 1;
         }
+        if (!xn && yn) ++empty;
+        else if (expected) ++overlaps;
+        else ++disjoint;
         ++count;
     }
     /* Deterministic xorshift64*: exercise broad 64-bit inputs without
@@ -65,6 +69,9 @@ int main(void) {
             fprintf(stderr, "random range mismatch at %u\\n", i);
             return 1;
         }
+        if (!v[1] && v[3]) ++empty;
+        else if (expected) ++overlaps;
+        else ++disjoint;
         ++count;
     }
     /* Targeted positive and negative cases: uniformly random 64-bit
@@ -84,9 +91,18 @@ int main(void) {
             fprintf(stderr, "nearby range mismatch at %u\\n", i);
             return 1;
         }
+        if (!an && bn) ++empty;
+        else if (expected) ++overlaps;
+        else ++disjoint;
         ++count;
     }
-    printf("NVN overlap range cases: %lu passed\\n", count);
+    if (!overlaps || !disjoint || !empty) {
+        fprintf(stderr, "insufficient overlap coverage: %lu/%lu/%lu\\n",
+                overlaps, disjoint, empty);
+        return 1;
+    }
+    printf("NVN overlap range cases: %lu passed (overlap=%lu disjoint=%lu empty=%lu)\\n",
+           count, overlaps, disjoint, empty);
     return 0;
 }
 """
