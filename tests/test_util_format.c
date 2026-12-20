@@ -11,6 +11,23 @@ static int sign(int n)
     return (n > 0) - (n < 0);
 }
 
+static void test_memcpy(void)
+{
+    unsigned char src[160], dst[160], expected[160];
+    for (size_t i = 0; i < sizeof(src); i++) src[i] = (unsigned char)(i * 37);
+    for (size_t a = 0; a < 16; a++) {
+        for (size_t b = 0; b < 16; b++) {
+            for (size_t n = 0; n <= 128; n++) {
+                memset(dst, 0xa5, sizeof(dst));
+                memset(expected, 0xa5, sizeof(expected));
+                memcpy(expected + b, src + a, n);
+                o2n_memcpy(dst + b, src + a, n);
+                assert(memcmp(dst, expected, sizeof(dst)) == 0);
+            }
+        }
+    }
+}
+
 static void test_memcmp(void)
 {
     unsigned char a[112], b[112];
@@ -41,6 +58,7 @@ int main(void)
     assert(!o2n_range_fits(11, 0, 10));
     assert(!o2n_range_fits(UINT64_MAX - 1, 4, UINT64_MAX));
     assert(o2n_range_fits(UINT64_MAX - 1, 1, UINT64_MAX));
+    test_memcpy();
     test_memcmp();
     char actual[256], expected[256];
     int a = o2n_snprintf(actual, sizeof(actual), "%ld %lld %lu %llu %zu %zd %zx",
