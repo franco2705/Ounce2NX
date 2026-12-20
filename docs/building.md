@@ -75,6 +75,18 @@ the toolkit and the AppImage are made for the commit checked out. Without
 a GitHub `origin` remote, set `O2N_APPIMAGE_REPO=<owner>/<repo>` first: the
 AppImage records it as the repository its source comes from.
 
+## Host regression tests
+
+On Linux or WSL, run the portable checks from the repository root.
+
+```bash
+bash scripts/test-host.sh
+```
+
+The suite needs Python 3, GCC, G++ and GNU binutils. It checks host-side
+tools and portable C/C++ code. Console execution still requires a Switch
+and the devkitPro toolchain.
+
 ## Troubleshooting
 
 | Problem | Fix |
