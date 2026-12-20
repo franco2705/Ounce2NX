@@ -84,6 +84,11 @@ def compress_romfs(source, output):
                         raise IOError("RomFS source replaced before compression: " + str(p))
                     with archive.open(p.relative_to(source).as_posix(), "w", force_zip64=True) as member:
                         shutil.copyfileobj(original, member, length=1024 * 1024)
+                    finished = os.fstat(original.fileno())
+                    if (opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns) != (
+                        finished.st_size, finished.st_mtime_ns, finished.st_ctime_ns
+                    ):
+                        raise IOError("RomFS source changed during compression: " + str(p))
             for p in empty_dirs:
                 archive.writestr(p.relative_to(source).as_posix() + "/", b"")
         with zipfile.ZipFile(output) as archive:
