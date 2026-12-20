@@ -34,6 +34,13 @@ static void test_memcmp(void)
 
 int main(void)
 {
+    assert(o2n_range_fits(0, 0, 0));
+    assert(o2n_range_fits(10, 0, 10));
+    assert(o2n_range_fits(8, 2, 10));
+    assert(!o2n_range_fits(8, 3, 10));
+    assert(!o2n_range_fits(11, 0, 10));
+    assert(!o2n_range_fits(UINT64_MAX - 1, 4, UINT64_MAX));
+    assert(o2n_range_fits(UINT64_MAX - 1, 1, UINT64_MAX));
     test_memcmp();
     char actual[256], expected[256];
     int a = o2n_snprintf(actual, sizeof(actual), "%ld %lld %lu %llu %zu %zd %zx",
