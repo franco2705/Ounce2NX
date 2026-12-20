@@ -1395,6 +1395,15 @@ static void pkg_register(uint32_t tex_slot)
     }
 }
 
+/* Test half-open range overlap without overflowing either end address. */
+static bool pkg_ranges_overlap(uint64_t a, uint64_t a_size, uint64_t b, uint64_t b_size)
+{
+    if (!a_size || !b_size) {
+        return false;
+    }
+    return a >= b ? a - b < b_size : b - a < a_size;
+}
+
 static void pkg_flush(const NvnPool *p, int64_t off, size_t n)
 {
     if (!p || !__atomic_load_n(&g_pkg_in_pool[p->slot <= NVN_MAX_POOLS ? p->slot : 0],
@@ -1404,8 +1413,9 @@ static void pkg_flush(const NvnPool *p, int64_t off, size_t n)
     uint32_t cnt = pkg_count();
     for (uint32_t i = 0; i < cnt && p; i++) {
         PkgTrack *e = pkg_entry(i);
-        if (e && e->pool_slot == p->slot && (uint64_t)off < e->off + e->size &&
-            (uint64_t)off + n > e->off && !(pkg_mark(e, PKG_FLUSHED) & PKG_FLUSHED) &&
+        if (e && e->pool_slot == p->slot && off >= 0 &&
+            pkg_ranges_overlap((uint64_t)off, n, e->off, e->size) &&
+            !(pkg_mark(e, PKG_FLUSHED) & PKG_FLUSHED) &&
             i < PKG_LOG_FIRST) {
             O2N_INFO("NVN: watched texture %u: the game flushed its storage (CPU write)",
                      e->tex_slot);
@@ -1418,7 +1428,7 @@ static void pkg_copy(uint64_t dst, size_t n)
     uint32_t cnt = pkg_count();
     for (uint32_t i = 0; i < cnt; i++) {
         PkgTrack *e = pkg_entry(i);
-        if (e && e->gpu && dst < e->gpu + e->size && dst + n > e->gpu &&
+        if (e && e->gpu && pkg_ranges_overlap(dst, n, e->gpu, e->size) &&
             !(pkg_mark(e, PKG_COPIED) & PKG_COPIED) && i < PKG_LOG_FIRST) {
             O2N_INFO("NVN: watched texture %u: a GPU buffer copy writes into its storage "
                      "(0x%lx bytes)",
