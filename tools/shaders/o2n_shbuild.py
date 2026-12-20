@@ -1401,7 +1401,10 @@ class Compiler:
         # A result that cannot be read, or a shader file left empty, is
         # compiled again: a machine that stopped before they reached the
         # disk (WSL shutting down) leaves such files.
-        if m.get("glsl") == h and m.get("maxreg", 0) == cap and \
+        # Older records lack a stage. Their shader key includes the original
+        # control section and code, so retain them for compatibility.
+        if m.get("glsl") == h and m.get("stage", job["stage"]) == job["stage"] and \
+                m.get("maxreg", 0) == cap and \
                 "rc" in m and (m["rc"] != 0 or nonempty(dst)):
             same = m.get("uam") == self.uam_hash
             if same or self.changes.keeps(m, data, dst):
@@ -1447,7 +1450,7 @@ class Compiler:
                 err = err + "; without precise: " + err2[:300]
         if rc != 0 and os.path.exists(dst):
             os.unlink(dst)
-        out = {"glsl": h, "uam": self.uam_hash, "rc": rc, "err": err[:2000],
+        out = {"glsl": h, "stage": st, "uam": self.uam_hash, "rc": rc, "err": err[:2000],
                "secs": round(time.time() - t0, 2), "note": note}
         if self.uam_id:
             out["uam_id"] = self.uam_id
