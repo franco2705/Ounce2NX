@@ -6784,7 +6784,7 @@ static void nvnCommandBufferSetMemoryCallbackData(O2nNvnCmd *c, void *d)
 static void nvnCommandBufferAddCommandMemory(O2nNvnCmd *c, const NvnPool *p, int64_t off,
                                              size_t n)
 {
-    if (p && off >= 0 && (uint64_t)off < p->size && (uint64_t)off + n > p->size) {
+    if (p && off >= 0 && (uint64_t)off < p->size && n > p->size - (uint64_t)off) {
         /* A chunk that runs past the pool's end: a game engine may round
            every chunk up to 0x200 bytes, the pool's last one too (0x1c0
            bytes at 0x1e40 of 0x2000 added as 0x200), and the Switch 2
@@ -6799,7 +6799,7 @@ static void nvnCommandBufferAddCommandMemory(O2nNvnCmd *c, const NvnPool *p, int
         }
         n = (size_t)(p->size - (uint64_t)off);
     }
-    if (!p || off < 0 || (uint64_t)off + n > p->size) {
+    if (!p || off < 0 || (uint64_t)off > p->size || n > p->size - (uint64_t)off) {
         static uint32_t told;
         if (__atomic_fetch_add(&told, 1, __ATOMIC_RELAXED) < 4) {
             O2N_ERR("NVN: command memory outside its pool (pool %u of 0x%lx bytes, %s; offset "
@@ -8348,7 +8348,8 @@ static void nvnCommandBufferReportValue(O2nNvnCmd *c, uint32_t value, uint64_t a
 static void nvnCommandBufferUpdateUniformBuffer(O2nNvnCmd *c, uint64_t ubo, size_t ubo_size,
                                                 int64_t off, size_t n, const void *data)
 {
-    if (!data || off < 0 || ubo_size > 0x10000 || (uint64_t)off + n > ubo_size) {
+    if (!data || off < 0 || ubo_size > 0x10000 || (uint64_t)off > ubo_size ||
+        n > ubo_size - (uint64_t)off) {
         ONCE("NVN: a uniform buffer update outside its buffer (offset 0x%lx, 0x%lx bytes, "
              "buffer 0x%lx); skipped",
              (unsigned long)off, (unsigned long)n, (unsigned long)ubo_size);
