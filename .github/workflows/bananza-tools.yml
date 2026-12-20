@@ -54,6 +54,19 @@ jobs:
           assert "$(filter-out -std=gnu11,$(CFLAGS))" in cxxflags
           assert "-std=gnu++17" in cxxflags
           PY
+      - name: Verify bootstrap detects missing ARM64 C++ compiler
+        run: |
+          fake_sdk="$(mktemp -d)"
+          trap 'rm -rf "$fake_sdk"' EXIT
+          mkdir -p "$fake_sdk/devkitA64/bin"
+          printf '#!/bin/sh\necho 14.2.0\n' > "$fake_sdk/devkitA64/bin/aarch64-none-elf-gcc"
+          chmod +x "$fake_sdk/devkitA64/bin/aarch64-none-elf-gcc"
+          set +e
+          output="$(DEVKITPRO="$fake_sdk" bash scripts/bootstrap.sh 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 1
+          [[ "$output" == *"devkitA64 C++ compiler not found"* ]]
       - name: Validate shell script syntax
         run: |
           find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
