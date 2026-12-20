@@ -69,6 +69,19 @@ int main(void)
     assert(o2n_romfs_span(&img, O2N_ROMFS_PARTITION + 3, 100, &span));
     assert(span.kind == O2N_ROMFS_SPAN_ZERO && span.len == 13);
     assert(!o2n_romfs_span(&img, img.size, 1, &span));
+    for (uint64_t off = 0; off <= img.size; off++) {
+        O2nRomfsSpan reference;
+        bool valid = o2n_romfs_span(&img, off, 17, &reference);
+        for (uint32_t hint = 0; hint < 4; hint++) {
+            bool found_hint = o2n_romfs_span_hint(&img, off, 17, hint, &span);
+            assert(found_hint == valid);
+            if (valid) {
+                assert(span.kind == reference.kind && span.len == reference.len);
+                assert(span.mem == reference.mem && span.file == reference.file);
+                assert(span.file_off == reference.file_off);
+            }
+        }
+    }
     o2n_romfs_free(&img);
 
     /* Shared prefixes, explicit directories and input order must produce
