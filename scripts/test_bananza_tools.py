@@ -224,6 +224,27 @@ class BananzaPresetTests(unittest.TestCase):
                 build(source, output, "ultra")
             self.assertFalse(output.exists())
 
+    def test_publish_failure_preserves_substituted_destination(self):
+        if os.name != "posix":
+            self.skipTest("POSIX directory rename scenario")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "generated"
+            replacement = root / "replacement"
+            replacement.mkdir()
+            (replacement / "other-process.txt").write_text("keep", encoding="utf-8")
+
+            def interrupted_rename(staged, destination):
+                self.assertEqual(destination, output)
+                output.rmdir()
+                os.rename(replacement, output)
+                raise OSError("simulated publish failure")
+
+            with mock.patch.object(Path, "rename", interrupted_rename):
+                with self.assertRaisesRegex(OSError, "simulated publish failure"):
+                    build(ROOT / "games" / "bananza", output, "ultra")
+            self.assertEqual((output / "other-process.txt").read_text(), "keep")
+
     def test_posix_profile_publish_is_single_directory_rename(self):
         if os.name != "posix":
             self.skipTest("POSIX-only atomic directory replacement")
