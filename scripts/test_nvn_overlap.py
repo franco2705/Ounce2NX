@@ -221,3 +221,45 @@ for fn in ("static uint64_t raw_sig(", "static bool raw_sig_mapped("):
     body = raw_source[start:end if end >= 0 else None]
     if "raw_sample_offset(span, i)" not in body:
         raise SystemExit(f"{fn} does not use shared sample offsets")
+
+# Execute the production sample-offset helper at extreme 64-bit sizes.
+sample_start = source.index("static uint64_t raw_sample_offset(")
+sample_body = source.index("{", sample_start)
+sample_end = sample_body + 1
+sample_depth = 1
+while sample_depth and sample_end < len(source):
+    if source[sample_end] == "{":
+        sample_depth += 1
+    elif source[sample_end] == "}":
+        sample_depth -= 1
+    sample_end += 1
+if sample_depth:
+    raise SystemExit("unterminated raw sample offset helper")
+sample_helper = source[sample_start:sample_end]
+sample_program = """#include <stdint.h>
+#include <limits.h>
+#define RAW_SIG_SAMPLES 16u
+""" + sample_helper + """
+int main(void) {
+    const uint64_t spans[] = {0, 1, 127, 128, 4096, UINT64_MAX - 512, UINT64_MAX};
+    for (unsigned k = 0; k < sizeof(spans) / sizeof(spans[0]); ++k) {
+        uint64_t prev = 0;
+        for (uint64_t i = 0; i < RAW_SIG_SAMPLES; ++i) {
+            uint64_t v = raw_sample_offset(spans[k], i);
+            if (v > spans[k] || (i && v < prev) || (v & 127)) return 1;
+            prev = v;
+        }
+        if (raw_sample_offset(spans[k], RAW_SIG_SAMPLES - 1) !=
+            (spans[k] & ~UINT64_C(127))) return 2;
+    }
+    return 0;
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    path = pathlib.Path(tmp)
+    (path / "sample.c").write_text(sample_program)
+    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-Wall",
+                    "-Wextra", "-Werror", "-fsanitize=undefined",
+                    "-fno-sanitize-recover=all", str(path / "sample.c"),
+                    "-o", str(path / "sample")], check=True)
+    subprocess.run([str(path / "sample")], check=True)
