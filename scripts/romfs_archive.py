@@ -17,6 +17,23 @@ def sha256(stream):
         h.update(block)
     return h.digest()
 
+def open_regular_file(path):
+    """Open a regular file without following final symlinks where supported."""
+    flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) |
+             getattr(os, "O_NONBLOCK", 0))
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise IOError("Not a regular RomFS file: " + str(path))
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def compress_romfs(source, output):
     source, output = Path(source), Path(output)
     if source.is_symlink():
@@ -72,12 +89,7 @@ def compress_romfs(source, output):
                 observed = p.lstat()
                 if not stat.S_ISREG(observed.st_mode):
                     raise IOError("RomFS source replaced before compression: " + str(p))
-                flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) |
-                         getattr(os, "O_NONBLOCK", 0))
-                if hasattr(os, "O_NOFOLLOW"):
-                    flags |= os.O_NOFOLLOW
-                fd = os.open(p, flags)
-                with os.fdopen(fd, "rb") as original:
+                with open_regular_file(p) as original:
                     opened = os.fstat(original.fileno())
                     if not stat.S_ISREG(opened.st_mode) or (
                         opened.st_dev, opened.st_ino
@@ -114,12 +126,7 @@ def compress_romfs(source, output):
                 name = p.relative_to(source).as_posix()
                 # A changed source or truncated archive can be rejected before
                 # reading and hashing the entire member.
-                flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) |
-                         getattr(os, "O_NONBLOCK", 0))
-                if hasattr(os, "O_NOFOLLOW"):
-                    flags |= os.O_NOFOLLOW
-                fd = os.open(p, flags)
-                with os.fdopen(fd, "rb") as original, archive.open(name) as compressed:
+                with open_regular_file(p) as original, archive.open(name) as compressed:
                     before = os.fstat(original.fileno())
                     current = p.lstat()
                     if not stat.S_ISREG(before.st_mode) or not stat.S_ISREG(current.st_mode) or (
