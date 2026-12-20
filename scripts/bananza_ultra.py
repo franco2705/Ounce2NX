@@ -20,7 +20,10 @@ CHOICES = {
 }
 
 def build(source, output, preset):
-    source, output = Path(source).resolve(), Path(output).resolve()
+    source, output = Path(source), Path(output)
+    if source.is_symlink():
+        raise ValueError("Symlinked source directory is not supported")
+    source, output = source.resolve(), output.resolve()
     if source == output or source in output.parents or output in source.parents:
         raise ValueError("Source and destination must be separate")
     if output.exists():
@@ -30,7 +33,7 @@ def build(source, output, preset):
     if any(path.is_symlink() for path in source.rglob("*")):
         raise ValueError("Symlinks are not supported in game profiles")
     profile = (source / "profile.ini").read_text(encoding="utf-8")
-    if not re.search(r"(?m)^folder\s*=\s*bananza\s*$", profile):
+    if len(re.findall(r"(?m)^folder\s*=\s*bananza\s*$", profile)) != 1:
         raise ValueError("Not a Bananza profile")
     resolution, texture = PRESETS[preset]
     for key, value in (("render", resolution), ("dynamic_floor", resolution), ("texture_size", texture)):
