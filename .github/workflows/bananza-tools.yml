@@ -82,6 +82,49 @@ jobs:
           fi
           test "$(cat build/Ounce2NX.nro)" = previous-good
           test -z "$(find build -maxdepth 1 -name '.Ounce2NX.nro.*' -print -quit)"
+      - name: Reject non-regular and malformed NRO inputs
+        run: |
+          python3 - <<'PY'
+          import tempfile
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "scripts")
+          from validate_nro import validate_nro
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              good = root / "good.nro"
+              header = bytearray(0x80)
+              header[0x10:0x14] = b"NRO0"
+              header[0x18:0x1c] = (0x80).to_bytes(4, "little")
+              good.write_bytes(header)
+              validate_nro(good)
+              invalid = root / "bad.nro"
+              cases = [
+                  b"",
+                  b"X" * 0x80,
+                  header[:0x18] + (0x100).to_bytes(4, "little") + header[0x1c:],
+              ]
+              for payload in cases:
+                  invalid.write_bytes(payload)
+                  try:
+                      validate_nro(invalid)
+                  except ValueError:
+                      pass
+                  else:
+                      raise AssertionError("accepted malformed NRO")
+              for path in (root, root / "fifo", root / "link"):
+                  if path.name == "fifo":
+                      import os
+                      os.mkfifo(path)
+                  elif path.name == "link":
+                      path.symlink_to(good)
+                  try:
+                      validate_nro(path)
+                  except (OSError, ValueError):
+                      pass
+                  else:
+                      raise AssertionError("accepted non-regular NRO")
+          PY
       - name: Reject invalid settings build targets before dependency checks
         run: |
           set +e
