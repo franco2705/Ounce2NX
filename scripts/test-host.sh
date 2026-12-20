@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Run the portable regression suite without a Switch toolchain.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+cc=${CC:-gcc}
+cxx=${CXX:-g++}
+python3 -m unittest discover -s tests -v
+"$cxx" -std=c++17 -Wall -Wextra -Werror src/gui/json.cpp tests/test_gui_json.cpp -o "$tmp/gui_json"
+"$tmp/gui_json"
+"$cxx" -std=c++17 -Wall -Wextra -Werror -pthread src/gui/proc.cpp tests/test_gui_process.cpp -o "$tmp/gui_process"
+"$tmp/gui_process"
+flags=(-std=gnu11 -Wall -Wextra -Werror -Iinclude)
+"$cc" "${flags[@]}" src/common/nso.c src/common/codec.c src/common/util.c tests/test_nso.c -o "$tmp/nso"
+"$tmp/nso"
+"$cc" "${flags[@]}" src/common/romfs.c src/common/util.c tests/test_romfs.c -o "$tmp/romfs"
+"$tmp/romfs"
+"$cc" "${flags[@]}" -ffunction-sections -fdata-sections -Wl,--gc-sections src/common/config.c src/common/util.c tests/test_config_reset.c -o "$tmp/config_reset"
+"$tmp/config_reset"
+"$cc" "${flags[@]}" src/common/util.c tests/test_util_format.c -o "$tmp/util_format"
+"$tmp/util_format"
+"$cc" "${flags[@]}" src/common/spanset.c tests/test_spanset.c -o "$tmp/spanset"
+"$tmp/spanset"
+python3 -I scripts/check_bananza_profile.py
+echo "Host regression suite passed."
