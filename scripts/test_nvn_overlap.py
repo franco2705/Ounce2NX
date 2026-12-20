@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile and exercise the actual NVN watched-range overlap helper on the host."""
+import os
 import pathlib
 import re
 import subprocess
@@ -129,7 +130,7 @@ int main(void) {
 with tempfile.TemporaryDirectory() as tmp:
     path = pathlib.Path(tmp)
     (path / "test.c").write_text(program)
-    subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-fsanitize=undefined", "-fno-sanitize-recover=all",
                     str(path / "test.c"), "-o", str(path / "test")], check=True)
     subprocess.run([str(path / "test")], check=True)
