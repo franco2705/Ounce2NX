@@ -217,7 +217,7 @@ with tempfile.TemporaryDirectory() as tmp:
 raw_source = source[source.index("static uint64_t raw_sample_offset("):]
 for fn in ("static uint64_t raw_sig(", "static bool raw_sig_mapped("):
     start = raw_source.index(fn)
-    end = raw_source.find("\\nstatic ", start + len(fn))
+    end = raw_source.find(chr(10) + "static ", start + len(fn))
     body = raw_source[start:end if end >= 0 else None]
     if "raw_sample_offset(span, i)" not in body:
         raise SystemExit(f"{fn} does not use shared sample offsets")
