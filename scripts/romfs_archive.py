@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import os
+import stat
 from pathlib import Path
 import zipfile
 
@@ -81,7 +82,9 @@ def compress_romfs(source, output):
                     final = os.fstat(original.fileno())
                     # A rename can change the old inode's ctime too. Check
                     # path identity first to distinguish replacement from edits.
-                    current = p.stat()
+                    current = p.lstat()
+                    if not stat.S_ISREG(current.st_mode):
+                        raise IOError("RomFS source replaced during verification: " + str(p))
                     if (final.st_dev, final.st_ino) != (current.st_dev, current.st_ino):
                         raise IOError("RomFS source replaced during verification: " + str(p))
                     if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
