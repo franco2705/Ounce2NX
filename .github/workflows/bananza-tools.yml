@@ -143,6 +143,20 @@ jobs:
                   else:
                       raise AssertionError("accepted non-regular NRO")
           PY
+      - name: Reject invalid GUI sanitizer modes before fetching dependencies
+        run: |
+          set +e
+          output="$(ASAN=unexpected bash scripts/build-gui.sh 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 2
+          [[ "$output" == *"ASAN must be 0 or 1"* ]]
+          set +e
+          output="$(ASAN=1 bash scripts/build-gui.sh unexpected-argument 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 2
+          [[ "$output" == *"no positional arguments"* ]]
       - name: Reject invalid settings build targets before dependency checks
         run: |
           set +e
