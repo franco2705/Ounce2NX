@@ -366,6 +366,14 @@ int main(void) {
     if (at != 40 || a != 11 || b != 13) return 21;
     /* Reject unrepresentable probe word indices without touching memory. */
     if (raw_probe(p, UINT64_MAX, UINT64_C(0x400000000), &at, &a, &b)) return 22;
+    /* A zero-valued word against a nonzero word is still a valid probe. */
+    storage[32 + 8] = 0;
+    if (!raw_probe(p, 256, 128, &at, &a, &b)) return 23;
+    if (at != 40 || a != 0 || b != 13) return 24;
+    storage[32 + 8] = 11;
+    storage[32 + 16] = 0;
+    if (!raw_probe(p, 256, 128, &at, &a, &b)) return 25;
+    if (at != 40 || a != 11 || b != 0) return 26;
     return 0;
 }
 """
