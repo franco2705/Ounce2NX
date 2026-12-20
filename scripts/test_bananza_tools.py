@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Regression tests for Bananza presets and RomFS backup."""
+import hashlib
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+
+from bananza_ultra import build, CHOICES
+from romfs_archive import compress_romfs
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class BananzaPresetTests(unittest.TestCase):
+    def test_presets_are_isolated_and_select_exactly_one_option(self):
+        source = ROOT / "games" / "bananza"
+        original = (source / "profile.ini").read_bytes()
+        for preset, resolution in (("ultra", "640x360"), ("extreme", "512x288")):
+            with self.subTest(preset=preset), tempfile.TemporaryDirectory() as tmp:
+                destination = Path(tmp) / "generated"
+                build(source, destination, preset)
+                profile = (destination / "profile.ini").read_text()
+                self.assertIn("render = " + resolution, profile)
+                self.assertIn("dynamic_floor = " + resolution, profile)
+                self.assertIn("texture_size = 128", profile)
+                self.assertIn("overclocking = required", profile)
+                for filename, (group, selected) in CHOICES.items():
+                    lines = (destination / "patches" / filename).read_text().splitlines()
+                    options = [line for line in lines if line.startswith("option = " + group + ":")]
+                    enabled = [line for line in options if line.split()[3] == "on"]
+                    self.assertEqual(len(enabled), 1, filename)
+                    self.assertTrue(enabled[0].startswith("option = " + group + ":" + selected + " "), filename)
+        self.assertEqual(original, (source / "profile.ini").read_bytes())
+
+    def test_refuse_overwrite_and_nested_destination(self):
+        source = ROOT / "games" / "bananza"
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "output"
+            build(source, dest, "ultra")
+            with self.assertRaises(FileExistsError):
+                build(source, dest, "ultra")
+        with self.assertRaises(ValueError):
+            build(source, source / "nested-output", "ultra")
+
+
+class RomfsArchiveTests(unittest.TestCase):
+    def test_archive_integrity_and_source_preservation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            (source / "sub").mkdir(parents=True)
+            payloads = {"one.bin": b"ABC" * 10000, "sub/two.bin": bytes(range(256)) * 4}
+            for name, payload in payloads.items():
+                (source / name).write_bytes(payload)
+            output = root / "backup.zip"
+            count, size = compress_romfs(source, output)
+            self.assertEqual(count, len(payloads))
+            self.assertGreater(size, 0)
+            with zipfile.ZipFile(output) as z:
+                self.assertIsNone(z.testzip())
+                for name, payload in payloads.items():
+                    self.assertEqual(hashlib.sha256(z.read(name)).digest(), hashlib.sha256(payload).digest())
+                    self.assertEqual((source / name).read_bytes(), payload)
+            with self.assertRaises(FileExistsError):
+                compress_romfs(source, output)
+
+    def test_refuse_archive_inside_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "romfs"
+            source.mkdir()
+            (source / "file").write_text("x")
+            with self.assertRaises(ValueError):
+                compress_romfs(source, source / "backup.zip")
+
+
+if __name__ == "__main__":
+    unittest.main()
