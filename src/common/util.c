@@ -11,6 +11,20 @@ void o2n_memcpy(void *dst, const void *src, size_t n)
        Byte by byte, a copy with a pointer not 8-byte aligned (a record field
        after a 4-byte one, a game's 4-byte array) costs game threads much
        time. Aligned pointers still copy aligned words. */
+    while (n >= 32) {
+        uint64_t a, b, c, e;
+        __builtin_memcpy(&a, s, 8);
+        __builtin_memcpy(&b, s + 8, 8);
+        __builtin_memcpy(&c, s + 16, 8);
+        __builtin_memcpy(&e, s + 24, 8);
+        __builtin_memcpy(d, &a, 8);
+        __builtin_memcpy(d + 8, &b, 8);
+        __builtin_memcpy(d + 16, &c, 8);
+        __builtin_memcpy(d + 24, &e, 8);
+        d += 32;
+        s += 32;
+        n -= 32;
+    }
     while (n >= 8) {
         uint64_t v;
         __builtin_memcpy(&v, s, 8);
