@@ -1670,7 +1670,8 @@ static bool raw_probe(const uint8_t *p, uint64_t n, uint64_t from, uint32_t *at,
     for (uint64_t i = from; i <= last; i += 128) {
         /* Probe locations are stored as uint32_t word indices. Stop once
            even the first word would exceed the representable range. */
-        if (i / 4 + 8 >= RAW_NO_PROBE) {
+        uint64_t first_word = i / 4 + 8;
+        if (first_word >= RAW_NO_PROBE) {
             break;
         }
         /* The probe reads offsets 32..95; its first and last bytes may
@@ -1682,8 +1683,8 @@ static bool raw_probe(const uint8_t *p, uint64_t n, uint64_t from, uint32_t *at,
         const volatile uint32_t *y = (const volatile uint32_t *)(p + i + 64);
         for (uint32_t k = 0; k < 8; k++) {
             uint32_t u = x[k], v = y[k];
-            if (u != v && (i + 32) / 4 + k < RAW_NO_PROBE) {
-                *at = (uint32_t)((i + 32) / 4 + k);
+            if (u != v && first_word + k < RAW_NO_PROBE) {
+                *at = (uint32_t)(first_word + k);
                 *a = u;
                 *b = v;
                 return true;
