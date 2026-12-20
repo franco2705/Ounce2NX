@@ -1723,8 +1723,13 @@ static bool raw_holds(const uint8_t *p, uint64_t n, const RawMark *m, bool mappe
         if (m->at[i] == RAW_NO_PROBE) {
             continue;
         }
-        const uint8_t *w = p + (uint64_t)m->at[i] * 4;
-        if ((uint64_t)m->at[i] * 4 + 36 > n || !page_mapped(w)) {
+        uint64_t off = (uint64_t)m->at[i] * 4;
+        /* Reject invalid probes before forming an out-of-range pointer. */
+        if (n < 36 || off > n - 36) {
+            return false;
+        }
+        const uint8_t *w = p + off;
+        if (!page_mapped(w) || !page_mapped(w + 32)) {
             return false;
         }
         if (*(const volatile uint32_t *)w != m->a[i] ||
