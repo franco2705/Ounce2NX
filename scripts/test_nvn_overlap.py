@@ -252,6 +252,20 @@ int main(void) {
         if (raw_sample_offset(spans[k], RAW_SIG_SAMPLES - 1) !=
             (spans[k] & ~UINT64_C(127))) return 2;
     }
+    /* Compare against 128-bit reference arithmetic to catch overflow and
+       rounding mistakes across the full 64-bit input domain. */
+    uint64_t seed = UINT64_C(0xC0FFEE123456789A);
+    for (unsigned k = 0; k < 20000; ++k) {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        uint64_t span = seed;
+        for (uint64_t i = 0; i < RAW_SIG_SAMPLES; ++i) {
+            uint64_t expected = (uint64_t)(((__uint128_t)span * i) /
+                                          (RAW_SIG_SAMPLES - 1)) & ~UINT64_C(127);
+            if (raw_sample_offset(span, i) != expected) return 3;
+        }
+    }
     return 0;
 }
 """
