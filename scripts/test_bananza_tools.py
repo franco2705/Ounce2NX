@@ -399,6 +399,33 @@ class RomfsArchiveTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual(original.read_bytes(), b"original")
 
+    def test_symlink_substitution_during_verification_rejects_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            original = source / "file.bin"
+            original.write_bytes(b"original")
+            output = root / "backup.zip"
+            from romfs_archive import sha256 as real_sha256
+
+            def replace_with_symlink(stream):
+                result = real_sha256(stream)
+                if isinstance(stream, zipfile.ZipExtFile):
+                    moved = source / "moved.bin"
+                    original.rename(moved)
+                    try:
+                        original.symlink_to(moved)
+                    except (OSError, NotImplementedError):
+                        moved.rename(original)
+                        self.skipTest("Symlinks unavailable on this platform")
+                return result
+
+            with mock.patch("romfs_archive.sha256", side_effect=replace_with_symlink):
+                with self.assertRaisesRegex(IOError, "source replaced during verification"):
+                    compress_romfs(source, output)
+            self.assertFalse(output.exists())
+
     def test_existing_archive_is_not_deleted(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
