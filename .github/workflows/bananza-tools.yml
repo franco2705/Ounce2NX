@@ -20,9 +20,19 @@ on:
       - 'src/runtime/nvn.c'
       - 'games/bananza/**'
       - '.github/workflows/bananza-tools.yml'
+# Tests only read the repository; never grant the workflow write access.
+permissions:
+  contents: read
+
+# Keep the newest run for a branch or pull request.
+concurrency:
+  group: bananza-tools-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
