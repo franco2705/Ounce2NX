@@ -263,3 +263,14 @@ with tempfile.TemporaryDirectory() as tmp:
                     "-fno-sanitize-recover=all", str(path / "sample.c"),
                     "-o", str(path / "sample")], check=True)
     subprocess.run([str(path / "sample")], check=True)
+
+# Raw probe validation must precede pointer arithmetic and check both words.
+holds_start = source.index("static bool raw_holds(")
+holds_end = source.index("/* The first slot of an address", holds_start)
+holds_body = source[holds_start:holds_end]
+guard = holds_body.find("if (n < 36 || off > n - 36)")
+pointer = holds_body.find("const uint8_t *w = p + off;")
+if guard < 0 or pointer < 0 or guard > pointer:
+    raise SystemExit("raw_holds must validate probe bounds before pointer arithmetic")
+if "!page_mapped(w) || !page_mapped(w + 32)" not in holds_body:
+    raise SystemExit("raw_holds must validate both probe endpoints")
