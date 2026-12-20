@@ -42,8 +42,44 @@ static void compare(const uint64_t *control, uint8_t *win, size_t size)
     assert(direct.bad_at == window.bad_at);
 }
 
+static uint32_t next_random(uint32_t *state)
+{
+    *state = *state * 1664525u + 1013904223u;
+    return *state >> 8;
+}
+
+static void test_generated_records(void)
+{
+    _Alignas(8) uint32_t data[512];
+    uint64_t window[16];
+    uint32_t state = 0x4e564eu;
+    for (unsigned trial = 0; trial < 500; trial++) {
+        size_t at = 0, split = 0, bad = 0;
+        unsigned count = 2 + next_random(&state) % 30;
+        unsigned split_record = 1 + next_random(&state) % (count - 1);
+        unsigned bad_record = next_random(&state) % count;
+        for (unsigned i = 0; i < count; i++) {
+            size_t words = 2 * (1 + next_random(&state) % 8);
+            if (i == split_record) split = at;
+            if (i == bad_record) bad = at;
+            data[at] = next_random(&state);
+            data[at + 1] = (uint32_t)(words * sizeof(uint32_t));
+            for (size_t j = 2; j < words; j++) data[at + j] = next_random(&state);
+            at += words;
+        }
+        uint64_t second[] = {piece(data + split, (at - split) * 4), 0};
+        uint64_t first[] = {piece(data, split * 4), link_to(second), 0};
+        for (size_t n = 8; n <= sizeof(window); n += 8) {
+            compare(first, (uint8_t *)window, n);
+        }
+        data[bad + 1] = 7;
+        compare(first, (uint8_t *)window, sizeof(window));
+    }
+}
+
 int main(void)
 {
+    test_generated_records();
     /* Two small records and one larger than several of the windows. */
     _Alignas(8) uint32_t records[] = {1, 16, 11, 12, 2, 8, 3, 40, 21, 22, 23, 24, 25, 26, 27, 28};
     uint64_t second[] = {piece(records + 6, 40), 0};
