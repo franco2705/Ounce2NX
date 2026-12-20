@@ -12,6 +12,7 @@ on:
       - 'src/common/nso.c'
       - 'src/common/romfs.c'
       - 'src/common/config.c'
+      - 'src/common/spanset.c'
       - 'src/common/codec.c'
       - 'src/common/util.c'
       - 'include/o2n/**'
@@ -32,6 +33,7 @@ on:
       - 'src/common/nso.c'
       - 'src/common/romfs.c'
       - 'src/common/config.c'
+      - 'src/common/spanset.c'
       - 'src/common/codec.c'
       - 'src/common/util.c'
       - 'include/o2n/**'
@@ -55,3 +57,4 @@ jobs:
       - run: gcc -std=gnu11 -Wall -Wextra -Werror -Iinclude src/common/romfs.c src/common/util.c tests/test_romfs.c -o /tmp/test_romfs && /tmp/test_romfs
       - run: gcc -std=gnu11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -Iinclude src/common/config.c src/common/util.c tests/test_config_reset.c -o /tmp/test_config_reset && /tmp/test_config_reset
       - run: gcc -std=gnu11 -Wall -Wextra -Werror -Iinclude src/common/util.c tests/test_util_format.c -o /tmp/test_util_format && /tmp/test_util_format
+      - run: gcc -std=gnu11 -Wall -Wextra -Werror -Iinclude src/common/spanset.c tests/test_spanset.c -o /tmp/test_spanset && /tmp/test_spanset
