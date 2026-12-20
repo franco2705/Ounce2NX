@@ -147,3 +147,48 @@ with tempfile.TemporaryDirectory() as tmp:
                     "-fsanitize=undefined", "-fno-sanitize-recover=all",
                     str(path / "test.c"), "-o", str(path / "test")], check=True)
     subprocess.run([str(path / "test")], check=True)
+
+# Compile the production texture signature helper separately. A partial
+# final word must affect the signature, including 1-byte textures.
+sig_match = re.search(r"static uint64_t pkg_sig\\(const uint8_t \\*p, uint64_t n\\)\\s*\\{", source)
+if not sig_match:
+    raise SystemExit("NVN texture signature helper missing")
+pos = sig_match.end()
+depth = 1
+while depth and pos < len(source):
+    if source[pos] == "{":
+        depth += 1
+    elif source[pos] == "}":
+        depth -= 1
+    pos += 1
+if depth:
+    raise SystemExit("NVN texture signature helper has unbalanced braces")
+sig_helper = source[sig_match.start():pos]
+sig_program = """#include <stdint.h>
+#define PKG_SAMPLE 4096
+""" + sig_helper + """
+int main(void) {
+    uint64_t aligned[2] = {0, 0};
+    uint8_t *p = (uint8_t *)aligned;
+    if (pkg_sig(p, 1) != 0 || pkg_sig(p, 15) != 0) return 1;
+    for (unsigned n = 1; n < 16; ++n) {
+        p[n - 1] = 1;
+        if (!pkg_sig(p, n)) return 2;
+        p[n - 1] = 0;
+    }
+    p[7] = 1;
+    if (pkg_sig(p, 8) == 0 || pkg_sig(p, 7) != 0) return 3;
+    p[7] = 0;
+    p[8] = 1;
+    if (pkg_sig(p, 9) == 0 || pkg_sig(p, 8) != 0) return 4;
+    return 0;
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    path = pathlib.Path(tmp)
+    (path / "signature.c").write_text(sig_program)
+    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-Wall",
+                    "-Wextra", "-Werror", "-fsanitize=undefined",
+                    "-fno-sanitize-recover=all", str(path / "signature.c"),
+                    "-o", str(path / "signature")], check=True)
+    subprocess.run([str(path / "signature")], check=True)
