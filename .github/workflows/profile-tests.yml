@@ -3,12 +3,14 @@ on:
   push:
     paths:
       - 'scripts/o2n_profile.py'
+      - 'scripts/o2n_nso.py'
       - 'tools/host/o2n_romfs_pack.py'
       - 'tests/**'
       - '.github/workflows/profile-tests.yml'
   pull_request:
     paths:
       - 'scripts/o2n_profile.py'
+      - 'scripts/o2n_nso.py'
       - 'tools/host/o2n_romfs_pack.py'
       - 'tests/**'
       - '.github/workflows/profile-tests.yml'
