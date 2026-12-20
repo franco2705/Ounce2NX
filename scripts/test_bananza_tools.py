@@ -288,6 +288,19 @@ class BananzaPresetTests(unittest.TestCase):
 
 
 class RomfsArchiveTests(unittest.TestCase):
+    def test_descriptor_cleanup_failure_preserves_original_error(self):
+        from romfs_archive import open_regular_file
+        with tempfile.TemporaryDirectory() as tmp:
+            member = Path(tmp) / "member.bin"
+            member.write_bytes(b"payload")
+            with mock.patch("romfs_archive.os.fstat",
+                            side_effect=PermissionError("original fstat failure")):
+                with mock.patch("romfs_archive.os.close",
+                                side_effect=OSError("cleanup failure")) as close:
+                    with self.assertRaisesRegex(PermissionError, "original fstat failure"):
+                        open_regular_file(member)
+                    close.assert_called_once()
+
     def test_archive_integrity_and_source_preservation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
