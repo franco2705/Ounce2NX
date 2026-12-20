@@ -143,6 +143,19 @@ jobs:
                   else:
                       raise AssertionError("accepted non-regular NRO")
           PY
+      - name: Diagnose broken GUI build tools before dependency fetches
+        run: |
+          tools_dir="$(mktemp -d)"
+          trap 'rm -rf "$tools_dir"' EXIT
+          printf '#!/bin/sh\nprintf scripts\n' > "$tools_dir/dirname"
+          printf '#!/bin/sh\nexit 1\n' > "$tools_dir/cmake"
+          chmod +x "$tools_dir/dirname" "$tools_dir/cmake"
+          set +e
+          output="$(PATH="$tools_dir" /bin/bash scripts/build-gui.sh 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 1
+          [[ "$output" == *"cmake is installed but cannot run"* ]]
       - name: Check missing GUI build tools before dependency fetches
         run: |
           tools_dir="$(mktemp -d)"
