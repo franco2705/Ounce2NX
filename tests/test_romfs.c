@@ -6,6 +6,16 @@
 
 static void test_overlay_lookup(void)
 {
+    O2nRovlFilter filter = {0};
+    for (uint32_t i = 0; i < 256; i++) {
+        assert(!o2n_rovl_filter_maybe(&filter, i));
+        o2n_rovl_filter_add(&filter, i);
+    }
+    for (uint32_t i = 0; i < 256; i++) {
+        assert(o2n_rovl_filter_maybe(&filter, i));
+        assert(o2n_rovl_filter_maybe(&filter, i + O2N_ROVL_FILTER_WORDS * 64u));
+    }
+    assert(!o2n_rovl_filter_maybe(&filter, 256));
     O2nRovl ranges[100];
     for (unsigned i = 0; i < 100; i++) {
         ranges[i] = (O2nRovl){i / 4, (i % 4) * 20, 7, (uint64_t)i * 100};
