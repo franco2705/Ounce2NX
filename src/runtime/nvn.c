@@ -1659,12 +1659,13 @@ static bool raw_sig_mapped(const uint8_t *p, uint64_t n, uint64_t *out)
 static bool raw_probe(const uint8_t *p, uint64_t n, uint64_t from, uint32_t *at, uint32_t *a,
                       uint32_t *b)
 {
-    bool mapped = false;
-    for (uint64_t i = from; i + 128 <= n; i += 128) {
-        if (i == from || !(((uintptr_t)(p + i)) & 0xFFF)) {
-            mapped = page_mapped(p + i);
-        }
-        if (!mapped) {
+    if (from > n || n - from < 128) {
+        return false;
+    }
+    for (uint64_t i = from; i <= n - 128; i += 128) {
+        /* The probe reads offsets 32..95; its first and last bytes may
+           straddle different mapped pages when p is not page-aligned. */
+        if (!page_mapped(p + i + 32) || !page_mapped(p + i + 95)) {
             continue;
         }
         const volatile uint32_t *x = (const volatile uint32_t *)(p + i + 32);
