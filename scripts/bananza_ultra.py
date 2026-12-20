@@ -20,6 +20,8 @@ CHOICES = {
 }
 
 def build(source, output, preset):
+    if preset not in PRESETS:
+        raise ValueError("Unknown preset: " + str(preset))
     source, output = Path(source), Path(output)
     if source.is_symlink():
         raise ValueError("Symlinked source directory is not supported")
