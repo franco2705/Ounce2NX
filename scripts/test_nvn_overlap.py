@@ -168,7 +168,7 @@ sig_program = """#include <stdint.h>
 #define PKG_SAMPLE 4096
 """ + sig_helper + """
 int main(void) {
-    uint64_t aligned[2] = {0, 0};
+    uint64_t aligned[5] = {0, 0, 0, 0, 0};
     uint8_t *p = (uint8_t *)aligned;
     if (pkg_sig(p, 1) != 0 || pkg_sig(p, 15) != 0) return 1;
     for (unsigned n = 1; n < 16; ++n) {
@@ -181,6 +181,16 @@ int main(void) {
     p[7] = 0;
     p[8] = 1;
     if (pkg_sig(p, 9) == 0 || pkg_sig(p, 8) != 0) return 4;
+    p[8] = 0;
+    /* Identical byte sequences at aligned and unaligned addresses must
+       produce the same signature without triggering alignment UBSan. */
+    for (unsigned n = 1; n <= 14; ++n) {
+        for (unsigned j = 0; j < n; ++j) {
+            p[j] = (uint8_t)(j * 17 + 1);
+            p[17 + j] = p[j];
+        }
+        if (pkg_sig(p, n) != pkg_sig(p + 17, n)) return 5;
+    }
     return 0;
 }
 """
