@@ -308,6 +308,25 @@ jobs:
             test "$O2N_ENV_TEST" = ok
             case $- in *a*) ;; *) exit 1 ;; esac
           )
+      - name: Verify bootstrap Git hooks work in regular clones and worktrees
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("scripts/bootstrap.sh").read_text()
+          start = script.index('if git -C "$ROOT" rev-parse --is-inside-work-tree')
+          end = script.index('\nfi', start) + len('\nfi')
+          Path("/tmp/o2n-hooks-snippet.sh").write_text(script[start:end] + "\n")
+          PY
+          temp_root="$(mktemp -d)"
+          trap 'rm -rf "$temp_root" /tmp/o2n-hooks-snippet.sh' EXIT
+          git init -q "$temp_root/repo"
+          git -C "$temp_root/repo" -c user.name=CI -c user.email=ci@example.invalid commit -q --allow-empty -m init
+          git -C "$temp_root/repo" worktree add -q --detach "$temp_root/worktree"
+          for path in "$temp_root/repo" "$temp_root/worktree"; do
+            ROOT="$path" bash /tmp/o2n-hooks-snippet.sh
+            test "$(git -C "$path" config --get core.hooksPath)" = .githooks
+          done
+          test -f "$temp_root/worktree/.git"
       - name: Verify public tree excludes private game files and keys
         run: bash scripts/check-public-tree.sh
       - name: Compile Python tools
