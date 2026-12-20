@@ -189,6 +189,25 @@ typedef struct {
     uint64_t offset, length, data;
 } O2nRovl;
 
+/* Conservative filter for files with overlay ranges. Collisions only
+   cause an extra lookup in the sorted range table. */
+#define O2N_ROVL_FILTER_WORDS 128u
+typedef struct {
+    uint64_t words[O2N_ROVL_FILTER_WORDS];
+} O2nRovlFilter;
+
+static inline void o2n_rovl_filter_add(O2nRovlFilter *f, uint32_t entry)
+{
+    uint32_t bit = entry & (O2N_ROVL_FILTER_WORDS * 64u - 1u);
+    f->words[bit >> 6] |= UINT64_C(1) << (bit & 63u);
+}
+
+static inline bool o2n_rovl_filter_maybe(const O2nRovlFilter *f, uint32_t entry)
+{
+    uint32_t bit = entry & (O2N_ROVL_FILTER_WORDS * 64u - 1u);
+    return (f->words[bit >> 6] & (UINT64_C(1) << (bit & 63u))) != 0;
+}
+
 /* FNV-1a 64 of n bytes, continuing from h (start with O2N_FNV64_INIT). */
 #define O2N_FNV64_INIT 0xcbf29ce484222325ull
 uint64_t o2n_fnv64(uint64_t h, const void *p, size_t n);
