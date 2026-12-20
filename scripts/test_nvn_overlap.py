@@ -25,6 +25,26 @@ while depth and end < len(source):
 if depth:
     raise SystemExit("NVN overlap helper has unbalanced braces")
 helper = source[start:end]
+# Ensure the tested helper remains connected to both production call sites.
+for function_name in ("pkg_flush", "pkg_copy"):
+    callsite = re.search(
+        rf"static void {function_name}\\([^)]*\\)\\s*\\{{",
+        source,
+    )
+    if not callsite:
+        raise SystemExit(f"NVN production call site missing: {function_name}")
+    body_start = callsite.end()
+    depth = 1
+    pos = body_start
+    while depth and pos < len(source):
+        if source[pos] == "{":
+            depth += 1
+        elif source[pos] == "}":
+            depth -= 1
+        pos += 1
+    if depth or "pkg_ranges_overlap(" not in source[body_start:pos]:
+        raise SystemExit(f"NVN overlap helper not used by {function_name}")
+
 program = """#include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
