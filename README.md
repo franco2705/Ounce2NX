@@ -25,10 +25,14 @@ The desktop app shows experimental games. To hide them, set
   file
 - Optional: your own dumps of the game's DLC
 - Your console's keys (`prod.keys`)
-- A PC with Linux, or Windows with WSL2
+- A PC with Windows 10/11 (x86-64) or Linux (x86-64)
 - A way to copy files to the SD card: an FTP app on the Switch, USB, or a
   card reader
 - ffmpeg, if you want to re-encode a game's movies
+
+## Getting started on Windows
+
+Download `Ounce2NX-windows-x86_64.zip` from [Releases](../../releases), unzip it to a folder with enough free space, and run `Ounce2NX.exe`. The portable bundle includes its Python runtime and native USB/MTP support; no WSL2, Python or .NET installation is needed. Keep `portable.txt` next to the executable so settings and work files stay under `data/`.
 
 ## Getting started on Linux
 
@@ -54,9 +58,9 @@ menu.
 To copy the files yourself, see
 [docs/usage.md](docs/usage.md#copying-by-hand).
 
-## Windows (WSL2)
+## Windows (WSL2 fallback)
 
-Run the AppImage in WSL2 with Ubuntu.
+The native portable bundle is recommended. If you prefer WSL2, run the AppImage in WSL2 with Ubuntu.
 
 - The window needs the OpenGL drivers:
   `sudo apt install libgl1-mesa-dri`
