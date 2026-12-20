@@ -28,6 +28,10 @@ for compiler in aarch64-none-elf-gcc aarch64-none-elf-g++; do
     if ! "$DEVKITPRO/devkitA64/bin/$compiler" -dumpversion >/dev/null 2>&1; then
         fail "devkitA64 compiler cannot run: $compiler"
     fi
+    target="$("$DEVKITPRO/devkitA64/bin/$compiler" -dumpmachine)" || fail "devkitA64 compiler cannot report target: $compiler"
+    if [ "$target" != aarch64-none-elf ]; then
+        fail "devkitA64 compiler has unexpected target ($target): $compiler"
+    fi
 done
 if [ ! -d "$DEVKITPRO/libnx" ]; then
     fail "libnx not found under $DEVKITPRO"
