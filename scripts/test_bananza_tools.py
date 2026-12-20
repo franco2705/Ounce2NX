@@ -66,6 +66,18 @@ class RomfsArchiveTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 compress_romfs(source, output)
 
+    def test_existing_archive_is_not_deleted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            (source / "file").write_bytes(b"payload")
+            output = root / "backup.zip"
+            output.write_bytes(b"existing archive must survive")
+            with self.assertRaises(FileExistsError):
+                compress_romfs(source, output)
+            self.assertEqual(output.read_bytes(), b"existing archive must survive")
+
     def test_refuse_archive_inside_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "romfs"
