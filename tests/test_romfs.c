@@ -31,4 +31,7 @@ int main(void)
     assert(o2n_romfs_build(duplicate, 2, &img, error, sizeof(error)) < 0);
     assert(error[0]);
     assert(o2n_romfs_build(duplicate, 2, &img, NULL, 0) < 0);
+    O2nRomfsEntry huge[] = {{"a", UINT64_MAX, false}, {"b", 1, false}};
+    assert(o2n_romfs_build(huge, 1, &img, error, sizeof(error)) < 0);
+    assert(o2n_romfs_build(huge, 2, &img, error, sizeof(error)) < 0);
 }
