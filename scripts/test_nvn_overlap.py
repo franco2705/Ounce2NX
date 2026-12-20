@@ -46,6 +46,19 @@ for function_name in ("pkg_flush", "pkg_copy"):
     if depth or "pkg_ranges_overlap(" not in source[body_start:pos]:
         raise SystemExit(f"NVN overlap helper not used by {function_name}")
 
+# Zero-length watched writes should return before walking tracked entries.
+for function_name in ("pkg_flush", "pkg_copy"):
+    callsite = re.search(rf"static void {function_name}\\([^)]*\\)\\s*\\{{", source)
+    if not callsite:
+        raise SystemExit(f"missing watched-write function: {function_name}")
+    body = source[callsite.end():]
+    if function_name == "pkg_flush":
+        if "if (!p || !n ||" not in body.split("uint32_t cnt = pkg_count();", 1)[0]:
+            raise SystemExit("pkg_flush must skip zero-length writes")
+    else:
+        if "if (!n)" not in body.split("uint32_t cnt = pkg_count();", 1)[0]:
+            raise SystemExit("pkg_copy must skip zero-length writes")
+
 program = """#include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
