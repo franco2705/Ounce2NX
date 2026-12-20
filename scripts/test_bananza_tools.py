@@ -78,7 +78,7 @@ class BananzaPresetTests(unittest.TestCase):
             source = root / "game"
             source.mkdir()
             (source / "profile.ini").write_text(
-                "folder\\n= bananza\\nrender = 640x360\\n", encoding="utf-8"
+                "folder\n= bananza\nrender = 640x360\n", encoding="utf-8"
             )
             output = root / "generated"
             with self.assertRaisesRegex(ValueError, "Bananza folder declaration"):
@@ -93,7 +93,7 @@ class BananzaPresetTests(unittest.TestCase):
             profile = source / "profile.ini"
             text = profile.read_text(encoding="utf-8")
             self.assertIn("render = 768x432", text)
-            profile.write_text(text.replace("render = 768x432", "render\\n= 768x432", 1),
+            profile.write_text(text.replace("render = 768x432", "render\n= 768x432", 1),
                                encoding="utf-8")
             output = root / "generated"
             with self.assertRaisesRegex(ValueError, "render"):
@@ -147,7 +147,7 @@ class BananzaPresetTests(unittest.TestCase):
             self.assertIn("option = shadow:off on", content)
             patch.write_text(
                 content.replace("option = shadow:off on",
-                                "option = shadow:off\\non", 1),
+                                "option = shadow:off\non", 1),
                 encoding="utf-8",
             )
             output = root / "generated"
