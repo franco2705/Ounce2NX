@@ -52,7 +52,7 @@ class BananzaPresetTests(unittest.TestCase):
             root = Path(tmp)
             source = root / "invalid"
             source.mkdir()
-            (source / "profile.ini").write_text("folder = bananza\\nrender = 640x360\\n")
+            (source / "profile.ini").write_text("folder = bananza\nrender = 640x360\n")
             destination = root / "output"
             with self.assertRaises((FileNotFoundError, ValueError)):
                 build(source, destination, "ultra")
@@ -76,7 +76,7 @@ class BananzaPresetTests(unittest.TestCase):
             root = Path(tmp)
             source = root / "game"
             source.mkdir()
-            (source / "profile.ini").write_text("folder = bananza\\nfolder = bananza\\n")
+            (source / "profile.ini").write_text("folder = bananza\nfolder = bananza\n")
             with self.assertRaises(ValueError):
                 build(source, root / "generated", "ultra")
             self.assertFalse((root / "generated").exists())
