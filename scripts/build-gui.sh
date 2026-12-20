@@ -3,6 +3,17 @@
 # resources folder. Needs cmake, ninja, a C++17 compiler and SDL2 (Linux:
 # the system's). ASAN=1 builds it with AddressSanitizer for checks.
 set -euo pipefail
+if [ "$#" -ne 0 ]; then
+    echo "build-gui: no positional arguments are supported (use ASAN=0 or ASAN=1)" >&2
+    exit 2
+fi
+case "${ASAN:-0}" in
+    0|1) ;;
+    *)
+        echo "build-gui: ASAN must be 0 or 1" >&2
+        exit 2
+        ;;
+esac
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 "$ROOT/scripts/fetch-borealis.sh" >/dev/null
