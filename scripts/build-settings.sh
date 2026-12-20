@@ -41,7 +41,8 @@ switch)
     mkdir -p build
     tmp_nro="$(mktemp "build/.Ounce2NX.nro.XXXXXXXX")"
     trap 'rm -f -- "$tmp_nro"' EXIT
-    cp -- "$out/Ounce2NX.nro" "$tmp_nro"
+    # mktemp starts with mode 0600; preserve the built artifact's permissions.
+    cp -p -- "$out/Ounce2NX.nro" "$tmp_nro"
     mv -f -- "$tmp_nro" build/Ounce2NX.nro
     trap - EXIT
     ;;
