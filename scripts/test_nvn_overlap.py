@@ -212,3 +212,12 @@ with tempfile.TemporaryDirectory() as tmp:
                     "-fno-sanitize-recover=all", str(path / "signature.c"),
                     "-o", str(path / "signature")], check=True)
     subprocess.run([str(path / "signature")], check=True)
+
+# Both raw texture call sites must use the same overflow-safe sample placement.
+raw_source = source[source.index("static uint64_t raw_sample_offset("):]
+for fn in ("static uint64_t raw_sig(", "static bool raw_sig_mapped("):
+    start = raw_source.index(fn)
+    end = raw_source.find("\\nstatic ", start + len(fn))
+    body = raw_source[start:end if end >= 0 else None]
+    if "raw_sample_offset(span, i)" not in body:
+        raise SystemExit(f"{fn} does not use shared sample offsets")
