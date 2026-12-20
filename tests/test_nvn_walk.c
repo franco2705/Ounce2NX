@@ -89,5 +89,12 @@ int main(void)
     compare(first, (uint8_t *)window + 1, 16);
     records[5] = 7; /* malformed second record */
     compare(first, (uint8_t *)window, sizeof(window));
+
+    uint64_t cycle[2], flat[3] = {1, 1, 1};
+    cycle[0] = piece(records, 16);
+    cycle[1] = link_to(&cycle[1]);
+    o2n_nvn_cmd_flatten((uintptr_t)cycle, flat, 2);
+    assert(flat[0] == cycle[0] && flat[1] == 0);
+    assert(o2n_nvn_cmd_pieces((uintptr_t)cycle, 16) == -2);
     return 0;
 }
