@@ -258,6 +258,27 @@ class RomfsArchiveTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual(outside.read_bytes(), b"must not be archived")
 
+    def test_directory_entry_changed_to_file_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            (source / "valid.bin").write_bytes(b"valid")
+            replaced = source / "child"
+            replaced.mkdir()
+            output = root / "backup.zip"
+
+            def changed_walk(path, *, followlinks, onerror):
+                self.assertFalse(followlinks)
+                replaced.rmdir()
+                replaced.write_bytes(b"not a directory")
+                yield str(source), ["child"], ["valid.bin"]
+
+            with mock.patch("romfs_archive.os.walk", side_effect=changed_walk):
+                with self.assertRaisesRegex(ValueError, "directory changed during traversal"):
+                    compress_romfs(source, output)
+            self.assertFalse(output.exists())
+
     def test_directory_walk_error_is_not_silently_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
