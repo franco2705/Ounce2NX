@@ -96,5 +96,9 @@ int main(void)
     o2n_nvn_cmd_flatten((uintptr_t)cycle, flat, 2);
     assert(flat[0] == cycle[0] && flat[1] == 0);
     assert(o2n_nvn_cmd_pieces((uintptr_t)cycle, 16) == -2);
+    compare(&cycle[1], (uint8_t *)window, sizeof(window));
+    O2nNvnWalk stopped;
+    o2n_nvn_cmd_walk_inline((uintptr_t)&cycle[1], NULL, NULL, &stopped);
+    assert(stopped.bad == 3 && stopped.links == 1 && stopped.bad_at == (uintptr_t)&cycle[1]);
     return 0;
 }
