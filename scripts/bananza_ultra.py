@@ -37,8 +37,9 @@ def build(source, output, preset):
     if any(path.is_symlink() for path in source.rglob("*")):
         raise ValueError("Symlinks are not supported in game profiles")
     profile = (source / "profile.ini").read_text(encoding="utf-8")
-    if len(re.findall(r"(?m)^folder\s*=\s*bananza\s*$", profile)) != 1:
-        raise ValueError("Not a Bananza profile")
+    folders = re.findall(r"(?m)^folder\s*=\s*([^\n#]*?)\s*(?:#.*)?$", profile)
+    if len(folders) != 1 or folders[0].strip() != "bananza":
+        raise ValueError("Expected exactly one Bananza folder declaration")
     resolution, texture = PRESETS[preset]
     for key, value in (("render", resolution), ("dynamic_floor", resolution), ("texture_size", texture)):
         pat = r"(?m)^(" + key + r"\s*=\s*)([^\n#]*?)(\s*(?:#.*)?)$"
