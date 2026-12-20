@@ -41,6 +41,20 @@ jobs:
       - name: Validate shell script syntax
         run: |
           find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
+      - name: Reject invalid settings build targets before dependency checks
+        run: |
+          set +e
+          output="$(bash scripts/build-settings.sh invalid-target 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 2
+          [[ "$output" == *"switch or desktop"* ]]
+          set +e
+          output="$(bash scripts/build-settings.sh switch extra-argument 2>&1)"
+          status=$?
+          set -e
+          test "$status" -eq 2
+          [[ "$output" == *"at most one target"* ]]
       - name: Verify environment script resolves repository outside checkout
         run: |
           repo="$PWD"
