@@ -283,6 +283,29 @@ class RomfsArchiveTests(unittest.TestCase):
                 self.assertEqual(archive.read("nested/empty/"), b"")
                 self.assertEqual(archive.read("other/"), b"")
 
+    def test_size_mismatch_rejects_archive_before_hashing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            (source / "file.bin").write_bytes(b"original")
+            output = root / "backup.zip"
+            original_getinfo = zipfile.ZipFile.getinfo
+
+            def wrong_size(archive, name):
+                info = original_getinfo(archive, name)
+                if name == "file.bin":
+                    info.file_size += 1
+                return info
+
+            with mock.patch.object(zipfile.ZipFile, "getinfo", wrong_size):
+                with mock.patch("romfs_archive.sha256",
+                                side_effect=AssertionError("hash must not run")):
+                    with self.assertRaisesRegex(IOError, "Size verification failed"):
+                        compress_romfs(source, output)
+            self.assertFalse(output.exists())
+            self.assertEqual((source / "file.bin").read_bytes(), b"original")
+
     def test_verification_failure_removes_only_new_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
