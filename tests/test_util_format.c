@@ -11,6 +11,23 @@ static int sign(int n)
     return (n > 0) - (n < 0);
 }
 
+static void test_memset(void)
+{
+    unsigned char actual[160], expected[160];
+    const int values[] = {0, 1, 0x80, 0x123, -1};
+    for (size_t offset = 0; offset < 16; offset++) {
+        for (size_t n = 0; n <= 128; n++) {
+            for (size_t k = 0; k < sizeof(values) / sizeof(values[0]); k++) {
+                memset(actual, 0x5a, sizeof(actual));
+                memset(expected, 0x5a, sizeof(expected));
+                memset(expected + offset, values[k], n);
+                o2n_memset(actual + offset, values[k], n);
+                assert(memcmp(actual, expected, sizeof(actual)) == 0);
+            }
+        }
+    }
+}
+
 static void test_memcpy(void)
 {
     unsigned char src[160], dst[160], expected[160];
@@ -65,6 +82,7 @@ int main(void)
     assert(!o2n_range_fits(11, 0, 10));
     assert(!o2n_range_fits(UINT64_MAX - 1, 4, UINT64_MAX));
     assert(o2n_range_fits(UINT64_MAX - 1, 1, UINT64_MAX));
+    test_memset();
     test_memcpy();
     test_memcmp();
     char actual[256], expected[256];
