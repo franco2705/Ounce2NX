@@ -150,7 +150,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # Compile the production texture signature helper separately. A partial
 # final word must affect the signature, including 1-byte textures.
-sig_match = re.search(r"static uint64_t pkg_sig\\(const uint8_t \\*p, uint64_t n\\)\\s*\\{", source)
+sig_match = re.search(r"static uint64_t pkg_sig\(const uint8_t \*p, uint64_t n\)\s*\{", source)
 if not sig_match:
     raise SystemExit("NVN texture signature helper missing")
 pos = sig_match.end()
