@@ -17,6 +17,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class BananzaPresetTests(unittest.TestCase):
+    def test_profile_directory_walk_error_is_not_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "profile"
+            source.mkdir()
+            destination = root / "generated"
+
+            def failed_walk(path, *, followlinks, onerror):
+                self.assertFalse(followlinks)
+                onerror(PermissionError("profile directory unreadable"))
+                yield path, [], []
+
+            with mock.patch("bananza_ultra.os.walk", side_effect=failed_walk):
+                with self.assertRaisesRegex(PermissionError, "profile directory unreadable"):
+                    build(source, destination, "ultra")
+            self.assertFalse(destination.exists())
+
     def test_profile_rejects_fifo_before_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
