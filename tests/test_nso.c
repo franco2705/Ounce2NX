@@ -31,9 +31,35 @@ static void test_lz4_short_offsets(void)
     }
 }
 
+static void test_lz4_compress_capacity(void)
+{
+    static uint8_t src[O2N_LZ4_MAX_IN], packed[O2N_LZ4_MAX_IN + 512];
+    static uint8_t exact[O2N_LZ4_MAX_IN + 512], decoded[O2N_LZ4_MAX_IN];
+    static uint16_t table[1 << O2N_LZ4_HASH_LOG];
+    const size_t sizes[] = {0, 1, 14, 15, 16, 269, 270, 4096, O2N_LZ4_MAX_IN};
+    uint32_t random = 123456789;
+    for (unsigned pattern = 0; pattern < 2; pattern++) {
+        for (size_t i = 0; i < sizeof(src); i++) {
+            random = random * 1664525u + 1013904223u;
+            src[i] = pattern ? (uint8_t)(i % 7) : (uint8_t)(random >> 24);
+        }
+        for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+            size_t n = sizes[i];
+            size_t size = o2n_lz4_compress(src, n, packed, sizeof(packed), table);
+            assert(size > 0);
+            assert(o2n_lz4_compress(src, n, exact, size, table) == size);
+            assert(memcmp(packed, exact, size) == 0);
+            assert(o2n_lz4_compress(src, n, exact, size - 1, table) == 0);
+            assert(o2n_lz4_decompress(packed, size, decoded, n) == (long)n);
+            assert(memcmp(src, decoded, n) == 0);
+        }
+    }
+}
+
 int main(void)
 {
     test_lz4_short_offsets();
+    test_lz4_compress_capacity();
     uint8_t file[0x104] = {0};
     uint8_t image[0x4000] = {0};
     O2nNsoHeader header;
