@@ -9,6 +9,7 @@
 #include "o2n/ipc.h"
 #include "o2n/log.h"
 #include "o2n/romfs_io.h"
+#include "o2n/recent.h"
 #include "o2n/spin.h"
 #include "o2n/util.h"
 
@@ -52,47 +53,23 @@ static uint32_t g_hand, g_lazy_opens, g_lazy_closes, g_open_failed;
 
 /* Recent reads, a ring indexed by a running count. seq identifies the
    read held in a slot. off holds the image number in its top byte. */
-typedef struct {
-    uint64_t addr, off;
-    uint32_t size, seq;
-} Recent;
+typedef O2nRecentRecord Recent;
 #define RECENT_IMAGE_SHIFT 56
-static Recent g_recent[O2N_ROMFS_RECENT];
-/* Readers and writers may overlap when the ring wraps. A busy slot is
-   skipped rather than blocking a game thread. */
-static uint8_t g_recent_busy[O2N_ROMFS_RECENT];
+static O2nRecentSlot g_recent[O2N_ROMFS_RECENT];
 static const char *name_of(const O2nRomfsServe *s, uint32_t entry);
 static uint32_t g_recent_next;
 
 static void note_recent(uint32_t image, uint64_t off, uint64_t addr, uint64_t size)
 {
     uint32_t n = __atomic_fetch_add(&g_recent_next, 1, __ATOMIC_RELAXED);
-    uint32_t slot = n % O2N_ROMFS_RECENT;
-    uint8_t expected = 0;
-    if (!__atomic_compare_exchange_n(&g_recent_busy[slot], &expected, 1, false,
-                                     __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-        return;
-    }
-    Recent *r = &g_recent[slot];
-    r->addr = addr;
-    r->off = off | ((uint64_t)image << RECENT_IMAGE_SHIFT);
-    r->size = size > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)size;
-    r->seq = n + 1;
-    __atomic_store_n(&g_recent_busy[slot], 0, __ATOMIC_RELEASE);
+    o2n_recent_write(&g_recent[n % O2N_ROMFS_RECENT], addr,
+                     off | ((uint64_t)image << RECENT_IMAGE_SHIFT),
+                     size > UINT32_MAX ? UINT32_MAX : (uint32_t)size, n + 1);
 }
 
-/* Copy a completed record while holding its slot, then log without the lock. */
 static bool recent_copy(uint32_t n, Recent *out)
 {
-    uint32_t slot = n % O2N_ROMFS_RECENT;
-    uint8_t expected = 0;
-    if (!__atomic_compare_exchange_n(&g_recent_busy[slot], &expected, 1, false,
-                                     __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-        return false;
-    }
-    *out = g_recent[slot];
-    __atomic_store_n(&g_recent_busy[slot], 0, __ATOMIC_RELEASE);
-    return out->seq == n + 1;
+    return o2n_recent_read(&g_recent[n % O2N_ROMFS_RECENT], n + 1, out);
 }
 
 static void log_one_recent(const char *why, uint32_t ago, const Recent *r)
