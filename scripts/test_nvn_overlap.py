@@ -26,8 +26,10 @@ int main(void) {
     for (unsigned b=0; b<8; ++b)
     for (unsigned m=0; m<8; ++m) {
         uint64_t x=values[a], xn=values[n], y=values[b], yn=values[m];
+        /* Independent 128-bit interval oracle: no 64-bit wraparound. */
         bool expected = xn && yn &&
-            (x >= y ? x-y < yn : y-x < xn);
+            (__uint128_t)x < (__uint128_t)y + yn &&
+            (__uint128_t)y < (__uint128_t)x + xn;
         if (pkg_ranges_overlap(x,xn,y,yn) != expected) {
             fprintf(stderr, "range mismatch at %u,%u,%u,%u\\n",a,n,b,m);
             return 1;
