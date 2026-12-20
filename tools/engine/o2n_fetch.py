@@ -194,6 +194,14 @@ def safe_name(name):
     if any(p == ".." for p in parts):
         raise Failure("unsafe_archive", "The archive holds a name that leaves its folder: "
                       "%r." % name)
+    # Windows treats colons as alternate data streams and normalizes trailing
+    # dots/spaces. Device names remain reserved even with an extension.
+    for part in parts:
+        stem = part.split(".", 1)[0].rstrip(" ").upper()
+        if (any(c in part for c in '<>:"|?*') or any(ord(c) < 32 for c in part) or
+                part.endswith((".", " ")) or stem in ("CON", "PRN", "AUX", "NUL") or
+                re.fullmatch(r"(COM|LPT)[1-9¹²³]", stem)):
+            raise Failure("unsafe_archive", "The archive holds a nonportable name: %r." % name)
     return parts
 
 
@@ -332,6 +340,8 @@ def read_source(checkout):
     except (OSError, ValueError):
         raise Failure("not_downloaded", "%s was not downloaded by this app (no %s)." % (
             checkout, SOURCE_FILE), "Build the tools from source instead (Setup).")
+    if not isinstance(src, dict):
+        raise Failure("not_downloaded", "%s in %s is invalid." % (SOURCE_FILE, checkout))
     for k in ("owner", "repo", "ref", "commit"):
         if not isinstance(src.get(k), str) or not src[k]:
             raise Failure("not_downloaded", "%s in %s has no %s." % (SOURCE_FILE, checkout, k))
