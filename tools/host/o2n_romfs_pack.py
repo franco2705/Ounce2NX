@@ -113,7 +113,7 @@ def index_bytes(entries, offs, total, sizes):
     return bytes(out)
 
 
-def up_to_date(out, entries, sizes):
+def up_to_date(out, entries, offs, total, sizes):
     try:
         with open(os.path.join(out, RECORD)) as f:
             rec = json.load(f)
@@ -121,7 +121,14 @@ def up_to_date(out, entries, sizes):
         return False
     if not isinstance(rec, dict) or rec.get("tree") != digest(entries) or rec.get("parts") != sizes:
         return False
-    if not os.path.isfile(os.path.join(out, INDEX)):
+    # A present index may still be truncated or contain stale entries.
+    # Compare against the expected index before reusing the data parts.
+    expected = index_bytes(entries, offs, total, sizes)
+    try:
+        with open(os.path.join(out, INDEX), "rb") as f:
+            if f.read(len(expected) + 1) != expected:
+                return False
+    except OSError:
         return False
     return all(os.path.getsize(os.path.join(out, str(k))) == s if os.path.isfile(
         os.path.join(out, str(k))) else False for k, s in enumerate(sizes))
@@ -145,7 +152,7 @@ def build(src, out, log=print, skip=()):
         raise Error("the output folder must be outside the source folder")
     entries = tree(src, skip)
     offs, total, sizes = layout(entries)
-    if up_to_date(out, entries, sizes):
+    if up_to_date(out, entries, offs, total, sizes):
         return sizes, False
     os.makedirs(out, exist_ok=True)
     # The index goes first, so no stale index stays beside new parts.
