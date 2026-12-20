@@ -288,3 +288,12 @@ if guard < 0 or pointer < 0 or guard > pointer:
     raise SystemExit("raw_holds must validate probe bounds before pointer arithmetic")
 if "!page_mapped(w) || !page_mapped(w + 32)" not in holds_body:
     raise SystemExit("raw_holds must validate both probe endpoints")
+
+# A raw probe may straddle a page boundary even when its base is mapped.
+probe_start = source.index("static bool raw_probe(")
+probe_end = source.index("/* The mark of n bytes", probe_start)
+probe_body = source[probe_start:probe_end]
+if "from > n || n - from < 128" not in probe_body:
+    raise SystemExit("raw_probe must reject undersized ranges without overflow")
+if "!page_mapped(p + i + 32) || !page_mapped(p + i + 95)" not in probe_body:
+    raise SystemExit("raw_probe must check both ends of its 64-byte read window")
