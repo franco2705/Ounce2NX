@@ -293,10 +293,16 @@ class RomfsArchiveTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             member = Path(tmp) / "member.bin"
             member.write_bytes(b"payload")
+            real_close = os.close
+
+            def close_then_fail(fd):
+                real_close(fd)
+                raise OSError("cleanup failure")
+
             with mock.patch("romfs_archive.os.fstat",
                             side_effect=PermissionError("original fstat failure")):
                 with mock.patch("romfs_archive.os.close",
-                                side_effect=OSError("cleanup failure")) as close:
+                                side_effect=close_then_fail) as close:
                     with self.assertRaisesRegex(PermissionError, "original fstat failure"):
                         open_regular_file(member)
                     close.assert_called_once()
