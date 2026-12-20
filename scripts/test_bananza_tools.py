@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 from bananza_ultra import build, CHOICES
@@ -94,7 +95,8 @@ class RomfsArchiveTests(unittest.TestCase):
             for name, payload in payloads.items():
                 (source / name).write_bytes(payload)
             output = root / "backup.zip"
-            count, size = compress_romfs(source, output)
+            with mock.patch.object(zipfile.ZipFile, "testzip", side_effect=AssertionError("redundant ZIP scan")):
+                count, size = compress_romfs(source, output)
             self.assertEqual(count, len(payloads))
             self.assertGreater(size, 0)
             with zipfile.ZipFile(output) as z:
