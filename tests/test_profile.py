@@ -1,0 +1,47 @@
+"""Host-only regression tests for profile parsing."""
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import o2n_profile as profile
+
+
+class ProfileTests(unittest.TestCase):
+    def test_movie_fps_rejects_non_ascii_and_oversized_numbers(self):
+        for value in ("²", "１２", "9" * 5000, "0", "241"):
+            with self.subTest(value=value[:20]):
+                self.assertIsNotNone(profile.movie_problem("movie_fps", value))
+        for value in ("original", "1", "30", "240"):
+            self.assertIsNone(profile.movie_problem("movie_fps", value))
+
+    def test_movie_size_rejects_invalid_dimensions(self):
+        for value in ("１２８０x720", "9" * 5000 + "x720", "15x720", "1281x720"):
+            self.assertIsNotNone(profile.movie_problem("movie_size", value))
+        self.assertIsNone(profile.movie_problem("movie_size", "1280x720"))
+
+    def test_version_folders_are_canonical(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "profile.ini").write_text("name = Test\n", encoding="utf-8")
+            for name in ("0", "123", "001", "²", "１２", "x"):
+                (root / "versions" / name).mkdir(parents=True)
+            self.assertEqual(profile.versions(tmp), [0, 123])
+            with patch.dict(os.environ, {profile.PIN_ENV: f"{root.name}:123"}):
+                self.assertEqual(profile.chosen_version(tmp), 123)
+            with patch.dict(os.environ, {profile.PIN_ENV: f"{root.name}:²"}):
+                self.assertEqual(profile.chosen_version(tmp), 123)
+                # Invalid pins fall back to the locally selected version.
+
+    def test_dump_version_rejects_noncanonical_paths(self):
+        self.assertEqual(profile.dump_version("/dump/updates/123/exefs"), 123)
+        self.assertEqual(profile.dump_version("/dump/base/exefs"), 0)
+        for name in ("001", "²", "１２"):
+            self.assertIsNone(profile.dump_version(f"/dump/updates/{name}/exefs"))
+
+
+if __name__ == "__main__":
+    unittest.main()
