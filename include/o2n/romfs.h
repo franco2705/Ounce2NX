@@ -84,8 +84,8 @@ typedef struct {
 /* The first piece of [off, off + len) (len > 0): what it is and how long.
    False if off is at or past the end of the image. Safe on game threads. */
 bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRomfsSpan *s);
-/* A hint is only used when it contains off. Any index is safe, including
-   one from another image. The normal search handles misses and padding. */
+/* The hint and its successor are checked for off. Any index is safe,
+   including one from another image. The normal search handles misses and padding. */
 bool o2n_romfs_span_hint(const O2nRomfsImage *img, uint64_t off, uint64_t len,
                         uint32_t hint, O2nRomfsSpan *s);
 
