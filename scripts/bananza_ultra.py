@@ -52,8 +52,8 @@ def build(source, output, preset):
         text = path.read_text(encoding="utf-8")
         pat = r"(?m)^(option\s*=\s*" + group + r":([\w-]+)\s+)(on|off)(\b.*)$"
         matches = list(re.finditer(pat, text))
-        if not matches or choice not in [m[2] for m in matches]:
-            raise ValueError("Missing option " + group + ":" + choice)
+        if sum(m[2] == choice for m in matches) != 1:
+            raise ValueError("Expected exactly one option " + group + ":" + choice)
         if sum(m[3] == "on" for m in matches) != 1:
             raise ValueError("Ambiguous enabled option: " + group)
         text = re.sub(pat, lambda m: m[1] + ("on" if m[2] == choice else "off") + m[4], text)
