@@ -52,10 +52,15 @@ def compress_romfs(source, output):
         with zipfile.ZipFile(output) as archive:
             # Reading each member fully below already verifies its ZIP CRC.
             # Avoid testzip(), which would decompress the whole archive twice.
-            names = set(archive.namelist())
+            # ZipFile already indexes members by name. Avoid duplicating
+            # that index in a potentially large set of RomFS paths.
             for p in empty_dirs:
                 name = p.relative_to(source).as_posix() + "/"
-                if name not in names or archive.read(name) != b"":
+                try:
+                    info = archive.getinfo(name)
+                except KeyError as exc:
+                    raise IOError("Empty directory verification failed: " + name) from exc
+                if info.file_size != 0 or archive.read(info) != b"":
                     raise IOError("Empty directory verification failed: " + name)
             for p in files:
                 with p.open("rb") as original, archive.open(p.relative_to(source).as_posix()) as compressed:
