@@ -345,3 +345,11 @@ with tempfile.TemporaryDirectory() as tmp:
                     "-fno-sanitize-recover=all", str(path / "probe.c"),
                     "-o", str(path / "probe")], check=True)
     subprocess.run([str(path / "probe")], check=True)
+
+# The probe loop must never wrap its uint64_t induction variable.
+if "last > UINT64_MAX - 128" not in probe_body or "i <= last; i += 128" not in probe_body:
+    # Re-read the current production source slice rather than relying on
+    # stale local edits to the extracted function.
+    probe_body = source[probe_start:probe_end]
+    if "last > UINT64_MAX - 128" not in probe_body or "i <= last; i += 128" not in probe_body:
+        raise SystemExit("raw_probe loop must cap its last increment")
