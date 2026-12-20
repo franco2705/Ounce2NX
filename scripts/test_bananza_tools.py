@@ -102,7 +102,7 @@ class BananzaPresetTests(unittest.TestCase):
             source = root / "game"
             source.mkdir()
             (source / "profile.ini").write_text(
-                "folder = bananza\\nfolder = another-game\\n", encoding="utf-8"
+                "folder = bananza\nfolder = another-game\n", encoding="utf-8"
             )
             destination = root / "generated"
             with self.assertRaisesRegex(ValueError, "exactly one"):
