@@ -257,6 +257,24 @@ class RomfsArchiveTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual(outside.read_bytes(), b"must not be archived")
 
+    def test_special_romfs_entry_is_rejected_before_creating_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            (source / "valid.bin").write_bytes(b"valid")
+            fifo = source / "pipe"
+            if not hasattr(os, "mkfifo"):
+                self.skipTest("FIFO creation unavailable on this platform")
+            try:
+                os.mkfifo(fifo)
+            except OSError:
+                self.skipTest("FIFO creation not permitted on this platform")
+            output = root / "backup.zip"
+            with self.assertRaisesRegex(ValueError, "Non-regular RomFS entry"):
+                compress_romfs(source, output)
+            self.assertFalse(output.exists())
+
     def test_symlinked_directory_is_rejected_before_creating_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
