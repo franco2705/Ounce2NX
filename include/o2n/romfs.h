@@ -57,6 +57,11 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
                     size_t errsz);
 void o2n_romfs_free(O2nRomfsImage *img);
 
+/* Find a file by its relative path. names is indexed by the original
+   O2nRomfsEntry index and must remain valid for the lifetime of img. */
+const O2nRomfsFile *o2n_romfs_find_file(const O2nRomfsImage *img, const char *const *names,
+                                       const char *path);
+
 /* The RomFS name hash, of an entry's name and its parent's entry offset. */
 uint32_t o2n_romfs_hash(uint32_t parent, const char *name, size_t len);
 /* Bucket count of a hash table for n entries. */
