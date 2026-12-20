@@ -41,6 +41,7 @@
 #include "o2n/pgate.h"
 #include "o2n/rpace.h"
 #include "o2n/util.h"
+#include "o2n/ctl_hash.h"
 
 NvnState g_nvn;
 NvnCensus g_nvn_census[NVN_CENSUS_POOLS];
@@ -5181,15 +5182,6 @@ void o2n_nvn_shader_cache_stats(uint32_t *used, uint32_t *full)
     *full = __atomic_load_n(&g_shader_cache_full, __ATOMIC_RELAXED);
 }
 
-static uint64_t fnv1a(const uint8_t *p, size_t n)
-{
-    uint64_t h = 0xcbf29ce484222325ull;
-    for (size_t i = 0; i < n; i++) {
-        h = (h ^ p[i]) * 0x100000001b3ull;
-    }
-    return h;
-}
-
 /* Looks (data, ncode, head) up; inserts key (and cpu, same) if insert and it
    is missing. True if found (*key set) or inserted. insert 2: a shader keyed
    ahead (code_pool_prekey), an entry left as it is if there; such an entry
@@ -5288,13 +5280,9 @@ static uint64_t key_of(const uint8_t *head, const uint8_t *code, uint32_t ncode)
    variant ID (0x20..0x2f). */
 static void ctl_hashes(const uint8_t *ctl, uint8_t head[0x48], uint64_t *hh, uint64_t *same)
 {
-    uint8_t idless[0x48];
     o2n_memcpy(head, ctl, 0x48);
     o2n_memset(head + 0x30, 0, 4);
-    o2n_memcpy(idless, head, sizeof(idless));
-    o2n_memset(idless + 0x20, 0, 0x10);
-    *hh = fnv1a(head, 0x48);
-    *same = fnv1a(idless, sizeof(idless));
+    o2n_ctl_hashes(head, hh, same);
 }
 
 static uint64_t rd64(const uint8_t *p)
