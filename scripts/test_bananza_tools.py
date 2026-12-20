@@ -239,6 +239,33 @@ class RomfsArchiveTests(unittest.TestCase):
                 compress_romfs(source, output)
             self.assertFalse(target.exists())
 
+    def test_verification_failure_removes_only_new_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "romfs"
+            source.mkdir()
+            (source / "file.bin").write_bytes(b"original")
+            output = root / "backup.zip"
+            original_sha256 = hashlib.sha256
+
+            def corrupt_archive_hash(stream):
+                digest = original_sha256()
+                while True:
+                    block = stream.read(1024 * 1024)
+                    if not block:
+                        break
+                    digest.update(block)
+                result = digest.digest()
+                if isinstance(stream, zipfile.ZipExtFile):
+                    return bytes([result[0] ^ 1]) + result[1:]
+                return result
+
+            with mock.patch("romfs_archive.sha256", side_effect=corrupt_archive_hash):
+                with self.assertRaisesRegex(IOError, "SHA-256 verification failed"):
+                    compress_romfs(source, output)
+            self.assertFalse(output.exists())
+            self.assertEqual((source / "file.bin").read_bytes(), b"original")
+
     def test_existing_archive_is_not_deleted(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
