@@ -8355,6 +8355,10 @@ static void nvnCommandBufferUpdateUniformBuffer(O2nNvnCmd *c, uint64_t ubo, size
              (unsigned long)off, (unsigned long)n, (unsigned long)ubo_size);
         return;
     }
+    /* An empty update has no payload and must not resolve or map GPU memory. */
+    if (n == 0) {
+        return;
+    }
     static bool noted;
     ubo = game_buf_addr(ubo, ubo_size, "UpdateUniformBuffer's buffer", &noted);
     const uint8_t *d = data;
