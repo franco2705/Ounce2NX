@@ -5437,10 +5437,13 @@ static void code_pool_prekey(uint64_t cpu, const uint8_t *ctl)
                 uint64_t ca = raw - lo < h->size ? raw : co != ~0ull ? fa + co : 0;
                 uint32_t ncode = rd32(f + sc + 0x18);
                 bool in_file = ca && bn_in(ca - fa, ncode, fsz);
-                const uint8_t *sctl = f + pctl;
                 if (!bn_in(pctl, 0x48, fsz) || !ncode || !ca ||
-                    !(in_file || bn_in(ca - lo, ncode, h->size)) ||
-                    rd32(sctl) != 0x98761234u || rd32(sctl + 4) != 0xc9 ||
+                    !(in_file || bn_in(ca - lo, ncode, h->size))) {
+                    skipped += pass;
+                    continue;
+                }
+                const uint8_t *sctl = f + pctl;
+                if (rd32(sctl) != 0x98761234u || rd32(sctl + 4) != 0xc9 ||
                     rd32(sctl + 0x44) != ncode) {
                     skipped += pass;
                     continue;
