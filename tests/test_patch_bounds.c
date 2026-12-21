@@ -2,6 +2,13 @@
 
 #include <assert.h>
 #include <stdint.h>
+#include <string.h>
+
+void o2n_log(int level, const char *fmt, ...)
+{
+    (void)level;
+    (void)fmt;
+}
 
 int main(void)
 {
@@ -17,5 +24,20 @@ int main(void)
     assert(!o2n_patch_branch(0x8000004, 0, false, &word));
     assert(!o2n_patch_branch(0, UINT64_MAX - 3, false, &word));
     assert(!o2n_patch_branch(3, 4, false, &word));
+    uint32_t image[4] = {1, 2, 3, 4};
+    O2nPatch patches[2] = {0};
+    bool applied[2] = {false, false};
+    char error[160];
+    assert(o2n_patch_parse("main+0x0 0x1 0x9", &patches[0]));
+    assert(o2n_patch_parse("main+0x8 0x3 0xa", &patches[1]));
+    assert(o2n_patch_apply((uint8_t *)image, 4, 12, 4, "main", patches, 2,
+                           applied, error, sizeof(error)) < 0);
+    assert(image[0] == 1 && image[2] == 3 && !applied[0] && !applied[1]);
+    assert(o2n_patch_apply((uint8_t *)image, 4, 8, 4, "main", patches, 2,
+                           applied, error, sizeof(error)) == 2);
+    assert(image[0] == 9 && image[2] == 10 && applied[0] && applied[1]);
+    assert(o2n_patch_parse("main+0x4 0x2 0xb", &patches[0]));
+    assert(o2n_patch_apply((uint8_t *)image, 0, SIZE_MAX - 3, 8, "main", patches, 1,
+                           applied, error, sizeof(error)) < 0);
     return 0;
 }
