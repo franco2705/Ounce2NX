@@ -64,7 +64,8 @@ static bool parse_site(const char **sp, char *module, uint32_t *offset)
     memcpy(module, s, n);
     module[n] = 0;
     s += n + 1;
-    if (!parse_hex32(&s, offset) || (*offset & 3)) {
+    if (!parse_hex32(&s, offset) || (*offset & 3) ||
+        (strcmp(module, O2N_PATCH_CAVE) == 0 && *offset >= O2N_PATCH_CAVE_MAX)) {
         return false;
     }
     *sp = s;
@@ -228,10 +229,14 @@ int o2n_code_clash(const O2nCode *code, const O2nPatch *patches, uint32_t count)
 
 bool o2n_patch_branch(uint64_t site, uint64_t target, bool link, uint32_t *word)
 {
-    int64_t d = (int64_t)(target - site);
-    if ((site | target) & 3 || d < -(1ll << 27) || d >= (1ll << 27)) {
+    if ((site | target) & 3) {
         return false;
     }
+    if (target >= site ? target - site >= (1ull << 27) : site - target > (1ull << 27)) {
+        return false;
+    }
+    /* Unsigned subtraction also represents a negative displacement modulo 2^64. */
+    uint64_t d = target - site;
     *word = (link ? 0x94000000u : 0x14000000u) | ((uint32_t)(d >> 2) & 0x03ffffffu);
     return true;
 }
