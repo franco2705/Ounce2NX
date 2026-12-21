@@ -42,6 +42,7 @@ jobs:
             exit 1
           fi
           python3 -I scripts/collect-licenses.py --check-runtime-map app/build/game/o2n-game.map
+          (cd build && sha256sum o2n-game.nso Ounce2NX.nro > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Upload Switch build
         uses: actions/upload-artifact@v4
         with:
@@ -49,5 +50,6 @@ jobs:
           path: |
             build/o2n-game.nso
             build/Ounce2NX.nro
+            build/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
