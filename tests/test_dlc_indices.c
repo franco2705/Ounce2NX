@@ -33,6 +33,15 @@ int main(void)
     for (unsigned i = 1; i < 4096; i++) count += present[i];
     assert(o2n_dlc_count(&s, sys, 256) == count);
     assert(o2n_dlc_count(NULL, NULL, 0) == 0);
+    assert(o2n_dlc_count(&s, NULL, 0) == s.count);
+    for (uint32_t offset = 0; offset <= s.count; offset++) {
+        uint8_t out[12] = {0};
+        uint32_t n = o2n_dlc_list(&s, NULL, 0, offset, 5, out, 3);
+        assert(n == (s.count - offset < 3 ? s.count - offset : 3));
+        for (uint32_t i = 0; i < n; i++) {
+            assert(o2n_rd32(out + 4 * i) == o2n_dlc_index(s.items[offset + i].id));
+        }
+    }
     for (uint32_t offset = 0; offset <= count + 1; offset++) {
         uint8_t out[7 * 4];
         memset(out, 0xa5, sizeof(out));

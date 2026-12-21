@@ -150,16 +150,33 @@ static uint32_t walk_indices(const O2nDlcSet *s, const int32_t *sys, uint32_t ns
 
 uint32_t o2n_dlc_count(const O2nDlcSet *s, const int32_t *sys, uint32_t nsys)
 {
+    if (!sys || !nsys) {
+        return s ? s->count : 0;
+    }
     return walk_indices(s, sys, nsys, 0, UINT32_MAX, NULL);
 }
 
 uint32_t o2n_dlc_list(const O2nDlcSet *s, const int32_t *sys, uint32_t nsys, uint32_t offset,
                       uint32_t count, uint8_t *out, uint32_t cap)
 {
-    if (!out) {
+    if (!out || !count || !cap) {
         return 0;
     }
-    return walk_indices(s, sys, nsys, offset, count < cap ? count : cap, out);
+    uint32_t limit = count < cap ? count : cap;
+    if (!sys || !nsys) {
+        if (!s || offset >= s->count) {
+            return 0;
+        }
+        uint32_t n = s->count - offset;
+        if (n > limit) {
+            n = limit;
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            o2n_wr32(out + 4 * (size_t)i, o2n_dlc_index(s->items[offset + i].id));
+        }
+        return n;
+    }
+    return walk_indices(s, sys, nsys, offset, limit, out);
 }
 
 int o2n_dlc_aoc(const O2nDlcSet *s, uint32_t cmd, const uint8_t *p, size_t n, O2nAocReq *r)
