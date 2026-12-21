@@ -375,6 +375,27 @@ def sbuf_table(out, pack, metas):
           "file" % (out, len(rows), right, unmatched))
 
 
+def read_pack_index(f, path):
+    """Read a bounded index and reject entries outside the part."""
+    end = f.seek(0, os.SEEK_END)
+    f.seek(0)
+    head = f.read(16)
+    if len(head) != 16 or head[:8] != MAGIC:
+        raise ValueError("%s: not a shader pack" % path)
+    count, word = struct.unpack_from("<II", head, 8)
+    index_end = 16 + 16 * count
+    if count > 1 << 20 or index_end > end:
+        raise ValueError("%s: invalid shader index size" % path)
+    raw = f.read(16 * count)
+    if len(raw) != 16 * count:
+        raise ValueError("%s: truncated shader index" % path)
+    index = list(struct.iter_unpack("<QII", raw))
+    for _, off, size in index:
+        if off < index_end or off > end or size > end - off:
+            raise ValueError("%s: shader entry outside part" % path)
+    return word, index
+
+
 def read_pack(path):
     """({key: raw entry}, [header scratch word of each part]) of a pack and
     its later parts; ValueError when it is missing or not a pack."""
@@ -386,12 +407,8 @@ def read_pack(path):
                 raise ValueError("%s: no such pack" % p)
             break
         with open(p, "rb") as f:
-            head = f.read(16)
-            if len(head) != 16 or head[:8] != MAGIC:
-                raise ValueError("%s: not a shader pack" % p)
-            count, word = struct.unpack_from("<II", head, 8)
+            word, index = read_pack_index(f, p)
             words.append(word)
-            index = [struct.unpack_from("<QII", f.read(16)) for _ in range(count)]
             for key, off, size in index:
                 f.seek(off)
                 b = f.read(size)
@@ -422,14 +439,10 @@ def fix_plan(out, keys, blobs):
             if not os.path.exists(p):
                 break
             with open(p, "rb") as f:
-                head = f.read(16)
-                if len(head) != 16 or head[:8] != MAGIC:
-                    return "%s is not a shader pack" % p
-                count, word = struct.unpack_from("<II", head, 8)
+                word, index = read_pack_index(f, p)
                 if not word & PACK_SCRATCH_SET:
                     return "the pack there was written before its scratch was recorded"
                 words.append(word)
-                index = [struct.unpack_from("<QII", f.read(16)) for _ in range(count)]
                 for key, off, size in index:
                     k = "%016x" % key
                     i = at.get(k)
@@ -439,7 +452,7 @@ def fix_plan(out, keys, blobs):
                         f.seek(off)
                         if f.read(size) == blobs[i]:
                             same.add(i)
-    except (OSError, struct.error) as e:
+    except (OSError, ValueError, struct.error) as e:
         return "the pack there cannot be read (%s)" % e
     if not words:
         return "no pack there"
