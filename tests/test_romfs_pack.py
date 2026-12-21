@@ -85,6 +85,19 @@ class RomfsPackTests(unittest.TestCase):
             with self.assertRaises(pack.Error):
                 pack.read_index(path)
 
+    def test_index_rejects_trailing_data_and_short_parts(self):
+        import struct
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "index"
+            header = pack.MAGIC + struct.pack("<IIQ", 0, 1, 16)
+            valid = header + struct.pack("<Q", 16)
+            path.write_bytes(valid)
+            self.assertEqual(pack.read_index(path), ([16], []))
+            for data in (header + b"\0", valid + b"x"):
+                path.write_bytes(data)
+                with self.assertRaises(pack.Error):
+                    pack.read_index(path)
+
     def test_corrupt_index_rebuilds(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
