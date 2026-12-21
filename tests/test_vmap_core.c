@@ -23,6 +23,12 @@ int main(void)
     assert(o2n_vmap_cut(&run, 0, 300, out) == 0);
     assert(o2n_vmap_cut(&run, 200, 300, out) == 1 && out[0].size == 100);
 
+    /* A virtual end beyond UINT64_MAX must not wrap in range arithmetic. */
+    O2nVmapRun high = {UINT64_MAX - 10, 20, 100, 1, 2};
+    assert(o2n_vmap_overlaps(&high, UINT64_MAX - 5, UINT64_MAX));
+    assert(o2n_vmap_cut(&high, UINT64_MAX - 5, UINT64_MAX - 2, out) == 2);
+    assert(out[0].size == 5 && out[1].size == 12 && out[1].poff == 108);
+
     uint64_t off = 0;
     assert(o2n_cpuaddr_in_pool(105, 5, 100, 10, &off) == O2N_CPUADDR_IN && off == 5);
     assert(o2n_cpuaddr_in_pool(105, 6, 100, 10, &off) == O2N_CPUADDR_CROSS);

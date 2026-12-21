@@ -32,7 +32,8 @@ const char *o2n_vmap_why(uint32_t rc)
 
 bool o2n_vmap_overlaps(const O2nVmapRun *r, uint64_t lo, uint64_t hi)
 {
-    return lo < hi && r->size && r->voff < hi && lo < r->voff + r->size;
+    return lo < hi && r->size && r->voff < hi &&
+           (lo <= r->voff || lo - r->voff < r->size);
 }
 
 uint32_t o2n_vmap_cut(const O2nVmapRun *r, uint64_t lo, uint64_t hi, O2nVmapRun out[2])
@@ -42,17 +43,17 @@ uint32_t o2n_vmap_cut(const O2nVmapRun *r, uint64_t lo, uint64_t hi, O2nVmapRun 
         return 1;
     }
     uint32_t n = 0;
-    uint64_t end = r->voff + r->size;
     if (r->voff < lo) {
         out[n] = *r;
         out[n].size = lo - r->voff;
         n++;
     }
-    if (end > hi) {
+    uint64_t removed = hi - r->voff;
+    if (removed < r->size) {
         out[n] = *r;
         out[n].voff = hi;
-        out[n].poff = r->poff + (hi - r->voff);
-        out[n].size = end - hi;
+        out[n].poff = r->poff + removed;
+        out[n].size = r->size - removed;
         n++;
     }
     return n;
