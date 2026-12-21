@@ -58,32 +58,43 @@ def lz4_block(src, size):
     return bytes(dst)
 
 
+def iter_nso_segments(path):
+    """Yield decoded segments without loading the entire NSO file at once."""
+    with open(path, "rb") as f:
+        header = f.read(0x100)
+        if header[:4] != b"NSO0" or len(header) < 0x100:
+            raise ValueError("not an NSO")
+        file_size = f.seek(0, 2)
+        flags = int.from_bytes(header[0xc:0x10], "little")
+        for s in range(3):
+            off = int.from_bytes(header[0x10 + 0x10 * s:0x14 + 0x10 * s], "little")
+            size = int.from_bytes(header[0x18 + 0x10 * s:0x1c + 0x10 * s], "little")
+            csize = int.from_bytes(header[0x60 + 4 * s:0x64 + 4 * s], "little")
+            if off > file_size or csize > file_size - off:
+                raise ValueError("truncated NSO segment")
+            if not flags & (1 << s) and csize != size:
+                raise ValueError("invalid uncompressed NSO segment size")
+            f.seek(off)
+            segment = f.read(csize)
+            if len(segment) != csize:
+                raise ValueError("truncated NSO segment")
+            yield lz4_block(segment, size) if flags & (1 << s) else segment
+
+
 def nso_segments(path):
     """The text, ro and data segments of an NSO, decompressed."""
-    with open(path, "rb") as f:
-        d = f.read()
-    if d[:4] != b"NSO0" or len(d) < 0x100:
-        raise ValueError("not an NSO")
-    flags = int.from_bytes(d[0xc:0x10], "little")
-    out = b""
-    for s in range(3):
-        off = int.from_bytes(d[0x10 + 0x10 * s:0x14 + 0x10 * s], "little")
-        size = int.from_bytes(d[0x18 + 0x10 * s:0x1c + 0x10 * s], "little")
-        csize = int.from_bytes(d[0x60 + 4 * s:0x64 + 4 * s], "little")
-        if off > len(d) or csize > len(d) - off:
-            raise ValueError("truncated NSO segment")
-        seg = d[off:off + csize]
-        if not flags & (1 << s) and len(seg) != size:
-            raise ValueError("invalid uncompressed NSO segment size")
-        out += lz4_block(seg, size) if flags & (1 << s) else seg
-    return out
+    return b"".join(iter_nso_segments(path))
 
 
 def built_with_stock_uam(path):
-    """True when the runtime at path was built without Ounce2NX's uam: its
-    present upscalers, the scene FXAA and the DLSS stand-in's filter are off.
-    Raises OSError or ValueError when the file cannot be read as an NSO."""
-    try:
-        return STOCK_UAM_TEXT in nso_segments(path)
-    except IndexError as e:
-        raise ValueError("truncated NSO") from e
+    """Whether the runtime was built without Ounce2NX's uam.
+
+    Validate every segment even after finding the marker.
+    """
+    found = False
+    tail = b""
+    overlap = len(STOCK_UAM_TEXT) - 1
+    for segment in iter_nso_segments(path):
+        found |= STOCK_UAM_TEXT in segment or STOCK_UAM_TEXT in tail + segment[:overlap]
+        tail = (tail + segment[-overlap:])[-overlap:]
+    return found
