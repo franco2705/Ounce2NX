@@ -145,7 +145,9 @@ def nvn2_ctl(ctl):
 
 def shader_key(ctl, code):
     head = bytes(ctl[:0x30]) + bytes(4) + bytes(ctl[0x34:KEY_CTL])
-    return hashlib.sha256(head + bytes(code)).hexdigest()[:16]
+    digest = hashlib.sha256(head)
+    digest.update(code)
+    return digest.hexdigest()[:16]
 
 
 def sph_stage(code):

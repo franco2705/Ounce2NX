@@ -46,6 +46,16 @@ class ShaderLz4Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 extract.nso_image(path)
 
+    def test_shader_key_uses_normalized_header_and_code(self):
+        ctl = bytes(range(0x48))
+        code = bytearray(range(256)) * 1024
+        expected = hashlib.sha256(ctl[:0x30] + bytes(4) + ctl[0x34:] + code).hexdigest()[:16]
+        for data in (code, bytes(code), memoryview(code)):
+            self.assertEqual(extract.shader_key(ctl, data), expected)
+        changed = bytearray(ctl)
+        changed[0x30:0x34] = b"xxxx"
+        self.assertEqual(extract.shader_key(changed, code), expected)
+
     def test_kt_chunk_lengths(self):
         def archive(data, expected, compressed):
             chunk = struct.pack("<I", len(data)) + data if compressed else data
