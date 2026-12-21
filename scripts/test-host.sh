@@ -39,6 +39,8 @@ fi
 "$tmp/config_reset"
 "$cc" "${flags[@]}" src/common/util.c tests/test_util_format.c -o "$tmp/util_format"
 "$cc" "${flags[@]}" src/common/slab.c tests/test_slab.c -o "$tmp/slab"
+"$cc" "${flags[@]}" -ffunction-sections -fdata-sections -Wl,--gc-sections src/common/nro.c src/common/util.c tests/test_nro_tables.c -o "$tmp/nro_tables"
+"$tmp/nro_tables"
 "$tmp/slab"
 "$tmp/util_format"
 "$cc" "${flags[@]}" src/common/slab.c tests/test_slab.c -o "$tmp/slab"
