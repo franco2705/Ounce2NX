@@ -508,15 +508,17 @@ def nrr_hashes(romfs):
             if not os.path.isfile(p) or os.path.getsize(p) > NRR_MAX:
                 continue
             with open(p, "rb") as f:
-                data = f.read()
+                data = f.read(NRR_MAX + 1)
         except OSError:
             continue
-        if len(data) < 0x4c8 or data[:4] != b"NRR0":
+        if len(data) < 6 or len(data) > NRR_MAX or data[:4] != b"NRR0":
             continue
-        # Switch 2 NRRs have byte 5 = 1 and the hash table's offset and
-        # count at 0x4c0 (Switch 1: 0x340).
-        off, count = struct.unpack_from("<II", data, 0x4c0 if data[5] == 1 else 0x340)
-        if off + 32 * count > len(data):
+        # Switch 2 NRRs have byte 5 = 1; Switch 1 uses the earlier table.
+        at = 0x4c0 if data[5] == 1 else 0x340
+        if len(data) < at + 8:
+            continue
+        off, count = struct.unpack_from("<II", data, at)
+        if off < at + 8 or off + 32 * count > len(data):
             continue
         found = True
         out.update(data[off + 32 * i:off + 32 * i + 32].hex() for i in range(count))

@@ -1,5 +1,6 @@
 """Host-only regression tests for profile parsing."""
 import os
+import struct
 from pathlib import Path
 import sys
 import tempfile
@@ -52,6 +53,25 @@ class ProfileTests(unittest.TestCase):
                 patch.object(profile, "nso_module_id", return_value=bytes.fromhex("11" * 32)) as read:
             self.assertEqual(profile.matching_version("profile", "/dump/exefs"), 1)
             read.assert_called_once_with("/dump/exefs/main")
+
+    def test_nrr_hash_tables_for_both_layouts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / ".nrr"
+            directory.mkdir()
+            for version, at in ((0, 0x340), (1, 0x4c0)):
+                with self.subTest(version=version):
+                    data = bytearray(at + 8 + 32)
+                    data[:4] = b"NRR0"
+                    data[5] = version
+                    struct.pack_into("<II", data, at, at + 8, 1)
+                    data[at + 8:] = bytes(range(32))
+                    path = directory / "test.nrr"
+                    path.write_bytes(data)
+                    self.assertEqual(profile.nrr_hashes(tmp), {bytes(range(32)).hex()})
+                    struct.pack_into("<II", data, at, 4, 1)
+                    path.write_bytes(data)
+                    self.assertIsNone(profile.nrr_hashes(tmp))
+                    path.unlink()
 
     def test_dump_version_rejects_noncanonical_paths(self):
         self.assertEqual(profile.dump_version("/dump/updates/123/exefs"), 123)
