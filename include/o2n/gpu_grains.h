@@ -13,12 +13,21 @@ typedef struct {
     uint64_t words[O2N_GPU_GRAIN_WORDS];
 } O2nGpuGrains;
 
+/* Once a bit is set, avoid an atomic read-modify-write on every texture
+   in the same grain. Acquire pairs with the first writer's release. */
+static inline void o2n_gpu_grains_mark(O2nGpuGrains *g, unsigned word, uint64_t mask)
+{
+    if ((__atomic_load_n(&g->words[word], __ATOMIC_ACQUIRE) & mask) != mask) {
+        __atomic_fetch_or(&g->words[word], mask, __ATOMIC_RELEASE);
+    }
+}
+
 static inline void o2n_gpu_grains_note(O2nGpuGrains *g, uint64_t addr, uint64_t size)
 {
     if (!size) return;
     if (size - 1 > UINT64_MAX - addr) {
         for (unsigned i = 0; i < O2N_GPU_GRAIN_WORDS; i++) {
-            __atomic_fetch_or(&g->words[i], UINT64_MAX, __ATOMIC_RELEASE);
+            o2n_gpu_grains_mark(g, i, UINT64_MAX);
         }
         return;
     }
@@ -27,13 +36,13 @@ static inline void o2n_gpu_grains_note(O2nGpuGrains *g, uint64_t addr, uint64_t 
     /* Large ranges are uncommon. Mark the entire filter if needed. */
     if (last - first >= O2N_GPU_GRAIN_WORDS * 64u - 1u) {
         for (unsigned i = 0; i < O2N_GPU_GRAIN_WORDS; i++) {
-            __atomic_fetch_or(&g->words[i], UINT64_MAX, __ATOMIC_RELEASE);
+            o2n_gpu_grains_mark(g, i, UINT64_MAX);
         }
         return;
     }
     for (uint64_t i = first; i <= last; i++) {
         unsigned bit = (unsigned)(i % (O2N_GPU_GRAIN_WORDS * 64u));
-        __atomic_fetch_or(&g->words[bit >> 6], UINT64_C(1) << (bit & 63u), __ATOMIC_RELEASE);
+        o2n_gpu_grains_mark(g, bit >> 6, UINT64_C(1) << (bit & 63u));
     }
 }
 
