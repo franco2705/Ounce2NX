@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stdint.h>
+#include <string.h>
 
 int main(void)
 {
@@ -28,6 +29,17 @@ int main(void)
     assert(o2n_vmap_overlaps(&high, UINT64_MAX - 5, UINT64_MAX));
     assert(o2n_vmap_cut(&high, UINT64_MAX - 5, UINT64_MAX - 2, out) == 2);
     assert(out[0].size == 5 && out[1].size == 12 && out[1].poff == 108);
+
+    uint8_t kinds[4];
+    memset(kinds, 1, sizeof(kinds));
+    o2n_vmap_note_kinds(kinds, 4, 1, 3 * O2N_VMAP_PAGE + 1, 7);
+    assert(kinds[0] == 1 && kinds[1] == 7 && kinds[2] == 7 && kinds[3] == 1);
+    o2n_vmap_note_kinds(kinds, 4, O2N_VMAP_PAGE - 1, O2N_VMAP_PAGE + 1, 0);
+    assert(kinds[0] == 0 && kinds[1] == 0 && kinds[2] == 7);
+    o2n_vmap_note_kinds(kinds, 4, 3 * O2N_VMAP_PAGE, UINT64_MAX, 9);
+    assert(kinds[3] == 9);
+    o2n_vmap_note_kinds(kinds, 4, UINT64_MAX, 0, 0);
+    assert(kinds[3] == 9);
 
     uint64_t off = 0;
     assert(o2n_cpuaddr_in_pool(105, 5, 100, 10, &off) == O2N_CPUADDR_IN && off == 5);

@@ -112,6 +112,11 @@ uint64_t o2n_copy_extent(int32_t width, int32_t height, int32_t depth, uint32_t 
    for the rest. */
 uint32_t o2n_nvn_dk_kind(uint32_t nvn_format, uint32_t tex_flags, uint32_t target);
 
+/* Update the page-kind cache for [lo, hi) in byte offsets. A nonzero
+   kind notes only whole pages inside the range; zero clears every touched
+   page. Pages beyond count are ignored. */
+void o2n_vmap_note_kinds(uint8_t *kinds, uint64_t count, uint64_t lo, uint64_t hi, uint8_t kind);
+
 /* The caller has checked the page bounds. Zero denotes an unknown kind
    and cannot establish that a mapping already has the requested kind. */
 static inline bool o2n_vmap_kind_matches(const uint8_t *kinds, uint64_t first,

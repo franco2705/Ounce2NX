@@ -1,6 +1,8 @@
 /* Portable virtual pool range and copy extent rules. */
 #include "o2n/nvn_vmap.h"
 
+#include <string.h>
+
 uint32_t o2n_vmap_check(int64_t voff, uint64_t size, uint64_t vsize, bool has_phys, int64_t poff,
                         uint64_t psize)
 {
@@ -57,6 +59,26 @@ uint32_t o2n_vmap_cut(const O2nVmapRun *r, uint64_t lo, uint64_t hi, O2nVmapRun 
         n++;
     }
     return n;
+}
+
+void o2n_vmap_note_kinds(uint8_t *kinds, uint64_t count, uint64_t lo, uint64_t hi, uint8_t kind)
+{
+    if (!kinds || lo >= hi) {
+        return;
+    }
+    uint64_t first = lo / O2N_VMAP_PAGE;
+    uint64_t end = hi / O2N_VMAP_PAGE;
+    if (kind) {
+        first += lo % O2N_VMAP_PAGE != 0;
+    } else {
+        end += hi % O2N_VMAP_PAGE != 0;
+    }
+    if (end > count) {
+        end = count;
+    }
+    if (first < end) {
+        memset(kinds + first, kind, (size_t)(end - first));
+    }
 }
 
 uint32_t o2n_cpuaddr_in_pool(uint64_t a, uint64_t n, uint64_t cpu, uint64_t size, uint64_t *off)

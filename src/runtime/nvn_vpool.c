@@ -214,6 +214,9 @@ uint32_t o2n_nvn_vpool_reserve(uint32_t slot)
    or taken away there leaves generic pages or none). */
 static void dkind_note(struct NvnVPool *vp, uint64_t lo, uint64_t hi, uint8_t kind)
 {
+    if (lo >= hi) {
+        return;
+    }
     uint64_t n = vp->span / O2N_VMAP_PAGE;
     if (!vp->dkind) {
         if (!kind) {
@@ -224,11 +227,7 @@ static void dkind_note(struct NvnVPool *vp, uint64_t lo, uint64_t hi, uint8_t ki
             return;
         }
     }
-    uint64_t a = kind ? (lo + O2N_VMAP_PAGE - 1) / O2N_VMAP_PAGE : lo / O2N_VMAP_PAGE;
-    uint64_t b = kind ? hi / O2N_VMAP_PAGE : (hi + O2N_VMAP_PAGE - 1) / O2N_VMAP_PAGE;
-    for (b = b < n ? b : n; a < b; a++) {
-        vp->dkind[a] = kind;
-    }
+    o2n_vmap_note_kinds(vp->dkind, n, lo, hi, kind);
 }
 
 static void unmap_at(uint64_t gpu)
