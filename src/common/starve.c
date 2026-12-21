@@ -146,15 +146,17 @@ bool o2n_starve_tested(O2nStarve *s, const uint64_t *gain, uint64_t pause)
     /* Each that ran an eighth of the pause or more, if together they ran
        half of it: a thread that only woke for a moment then does not count. */
     uint64_t used = 0;
+    const uint64_t minimum = pause / 8 + (pause % 8 != 0);
+    const uint64_t target = pause / 2 + (pause % 2 != 0);
     s->nvictim = 0;
     for (uint32_t i = 0; i < s->ncand; i++) {
-        if (gain[i] != UINT64_MAX && gain[i] * 8 >= pause) {
+        if (gain[i] != UINT64_MAX && gain[i] >= minimum) {
             s->victim[s->nvictim++] = s->cand[i];
-            used += gain[i];
+            used = gain[i] >= target - used ? target : used + gain[i];
         }
     }
     s->ncand = 0;
-    if (pause && s->nvictim && used * 2 >= pause) {
+    if (pause && s->nvictim && used >= target) {
         s->on = true;
         s->run = s->idle = 0;
         s->backoff = O2N_STARVE_BACKOFF_LOOKS;
@@ -169,8 +171,10 @@ bool o2n_starve_tested(O2nStarve *s, const uint64_t *gain, uint64_t pause)
 uint64_t o2n_starve_pause(const O2nStarve *s, uint64_t base, uint64_t max)
 {
     const uint32_t grow = s->run / O2N_STARVE_GROW_AFTER;
-    const uint64_t p = grow < 3 ? base << grow : max;
-    return p < max ? p : max;
+    if (grow >= 3 || base > (max >> grow)) {
+        return max;
+    }
+    return base << grow;
 }
 
 uint32_t o2n_starve_paused(O2nStarve *s, uint64_t used, uint64_t pause)
@@ -178,7 +182,7 @@ uint32_t o2n_starve_paused(O2nStarve *s, uint64_t used, uint64_t pause)
     if (!s->on) {
         return O2N_STARVE_NONE;
     }
-    if (used * 4 < pause) {
+    if (used < pause / 4 + (pause % 4 != 0)) {
         if (++s->idle >= O2N_STARVE_IDLE_PAUSES) {
             relief_end(s);
             return O2N_STARVE_UNUSED;
