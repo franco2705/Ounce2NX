@@ -42,3 +42,12 @@ jobs:
             exit 1
           fi
           python3 -I scripts/collect-licenses.py --check-runtime-map app/build/game/o2n-game.map
+      - name: Upload Switch build
+        uses: actions/upload-artifact@v4
+        with:
+          name: switch-runtime-${{ github.sha }}
+          path: |
+            build/o2n-game.nso
+            build/Ounce2NX.nro
+          if-no-files-found: error
+          retention-days: 7
