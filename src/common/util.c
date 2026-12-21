@@ -1,6 +1,7 @@
 #include "o2n/util.h"
 
 #include <stdarg.h>
+#include <limits.h>
 
 void o2n_memcpy(void *dst, const void *src, size_t n)
 {
@@ -204,9 +205,22 @@ static void out_ch(Out *o, char c)
 
 static void out_pad(Out *o, char c, int n)
 {
-    while (n-- > 0) {
-        out_ch(o, c);
+    if (n <= 0) {
+        return;
     }
+    /* Count discarded padding without iterating over it. */
+    size_t room = o->cap > o->len ? o->cap - o->len - 1 : 0;
+    size_t written = (size_t)n < room ? (size_t)n : room;
+    for (size_t i = 0; i < written; i++) {
+        o->dst[o->len + i] = c;
+    }
+    o->len += (size_t)n;
+}
+
+static int decimal_digit(int value, char digit)
+{
+    int d = digit - '0';
+    return value > (INT_MAX - d) / 10 ? INT_MAX : value * 10 + d;
 }
 
 static void out_str(Out *o, const char *s, int maxlen, int width, bool left)
@@ -284,10 +298,14 @@ int o2n_vsnprintf(char *dst, size_t dstsz, const char *fmt, __builtin_va_list ap
         int width = 0;
         if (*fmt == '*') {
             width = va_arg(ap, int);
+            if (width < 0) {
+                left = true;
+                width = width == INT_MIN ? INT_MAX : -width;
+            }
             fmt++;
         } else {
             while (*fmt >= '0' && *fmt <= '9') {
-                width = width * 10 + (*fmt++ - '0');
+                width = decimal_digit(width, *fmt++);
             }
         }
         int prec = -1;
@@ -299,7 +317,7 @@ int o2n_vsnprintf(char *dst, size_t dstsz, const char *fmt, __builtin_va_list ap
             } else {
                 prec = 0;
                 while (*fmt >= '0' && *fmt <= '9') {
-                    prec = prec * 10 + (*fmt++ - '0');
+                    prec = decimal_digit(prec, *fmt++);
                 }
             }
         }
@@ -365,7 +383,7 @@ int o2n_vsnprintf(char *dst, size_t dstsz, const char *fmt, __builtin_va_list ap
     if (dstsz) {
         dst[o.len < dstsz ? o.len : dstsz - 1] = 0;
     }
-    return (int)o.len;
+    return o.len > INT_MAX ? INT_MAX : (int)o.len;
 }
 
 int o2n_snprintf(char *dst, size_t dstsz, const char *fmt, ...)
