@@ -58,27 +58,34 @@ def lz4_block(src, size):
     return bytes(dst)
 
 
+def iter_nso_file(f, header, decode=lz4_block):
+    """Yield segments from an open NSO and its 0x100-byte header."""
+    if len(header) < 0x100 or header[:4] != b"NSO0":
+        raise ValueError("not an NSO")
+    file_size = f.seek(0, 2)
+    flags = int.from_bytes(header[0xc:0x10], "little")
+    segments = []
+    for s in range(3):
+        off = int.from_bytes(header[0x10 + 0x10 * s:0x14 + 0x10 * s], "little")
+        size = int.from_bytes(header[0x18 + 0x10 * s:0x1c + 0x10 * s], "little")
+        csize = int.from_bytes(header[0x60 + 4 * s:0x64 + 4 * s], "little")
+        if off > file_size or csize > file_size - off:
+            raise ValueError("truncated NSO segment")
+        if not flags & (1 << s) and csize != size:
+            raise ValueError("invalid uncompressed NSO segment size")
+        segments.append((off, size, csize))
+    for s, (off, size, csize) in enumerate(segments):
+        f.seek(off)
+        segment = f.read(csize)
+        if len(segment) != csize:
+            raise ValueError("truncated NSO segment")
+        yield decode(segment, size) if flags & (1 << s) else segment
+
+
 def iter_nso_segments(path, decode=lz4_block):
     """Yield decoded segments without loading the entire NSO file at once."""
     with open(path, "rb") as f:
-        header = f.read(0x100)
-        if header[:4] != b"NSO0" or len(header) < 0x100:
-            raise ValueError("not an NSO")
-        file_size = f.seek(0, 2)
-        flags = int.from_bytes(header[0xc:0x10], "little")
-        for s in range(3):
-            off = int.from_bytes(header[0x10 + 0x10 * s:0x14 + 0x10 * s], "little")
-            size = int.from_bytes(header[0x18 + 0x10 * s:0x1c + 0x10 * s], "little")
-            csize = int.from_bytes(header[0x60 + 4 * s:0x64 + 4 * s], "little")
-            if off > file_size or csize > file_size - off:
-                raise ValueError("truncated NSO segment")
-            if not flags & (1 << s) and csize != size:
-                raise ValueError("invalid uncompressed NSO segment size")
-            f.seek(off)
-            segment = f.read(csize)
-            if len(segment) != csize:
-                raise ValueError("truncated NSO segment")
-            yield decode(segment, size) if flags & (1 << s) else segment
+        yield from iter_nso_file(f, f.read(0x100), decode)
 
 
 def nso_segments(path):

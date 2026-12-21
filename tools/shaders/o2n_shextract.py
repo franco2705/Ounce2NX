@@ -107,7 +107,7 @@ TAKEN = set(STAGES)
 
 # Share the checked, overlap-aware decoder with the NSO build tools.
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
-from o2n_nso import iter_nso_segments, lz4_block as _lz4_py  # noqa: E402
+from o2n_nso import iter_nso_file, lz4_block as _lz4_py  # noqa: E402
 
 
 try:
@@ -659,29 +659,34 @@ def nso_image(path):
     """Read an NSO's mapped segments, verifying hashes when present."""
     with open(path, "rb") as f:
         header = f.read(0x100)
-    if len(header) < 0x100 or header[:4] != b"NSO0":
-        raise ValueError("%s is not an NSO" % path)
-    flags = struct.unpack_from("<I", header, 0x0C)[0]
-    if flags & ~0x3F:
-        raise ValueError("%s has unknown NSO flags" % path)
-    heads = [struct.unpack_from("<III", header, 0x10 + 0x10 * i) for i in range(3)]
-    end = 0
-    for _, offset, size in heads:
-        if offset & 0xfff or offset < end:
-            raise ValueError("%s has invalid NSO segment offsets" % path)
-        end = offset + size
-    if heads[0][1] != 0 or end > 0x80000000:
-        raise ValueError("%s has an invalid NSO image size" % path)
-    img = bytearray(end)
-    try:
-        for i, (seg, (_, offset, size)) in enumerate(zip(iter_nso_segments(path, lz4_block), heads)):
-            if len(seg) != size:
-                raise ValueError("segment size mismatch")
-            if flags & (8 << i) and hashlib.sha256(seg).digest() != header[0xA0 + 0x20 * i:0xC0 + 0x20 * i]:
-                raise ValueError("%s does not match the hash in its header" % ("text", "rodata", "data")[i])
-            img[offset:offset + size] = seg
-    except Exception as e:
-        raise ValueError("%s is damaged: %s. Copy the dump again." % (path, e)) from e
+        if len(header) < 0x100 or header[:4] != b"NSO0":
+            raise ValueError("%s is not an NSO" % path)
+        flags = struct.unpack_from("<I", header, 0x0C)[0]
+        if flags & ~0x3F:
+            raise ValueError("%s has unknown NSO flags" % path)
+        heads = [struct.unpack_from("<III", header, 0x10 + 0x10 * i) for i in range(3)]
+        end = 0
+        for _, offset, size in heads:
+            if offset & 0xfff or offset < end:
+                raise ValueError("%s has invalid NSO segment offsets" % path)
+            end = offset + size
+        if heads[0][1] != 0 or end > 0x80000000:
+            raise ValueError("%s has an invalid NSO image size" % path)
+        try:
+            img = None
+            for i, seg in enumerate(iter_nso_file(f, header, lz4_block)):
+                # The iterator checks all file ranges before yielding its
+                # first segment. Only then allocate the mapped image.
+                if img is None:
+                    img = bytearray(end)
+                _, offset, size = heads[i]
+                if len(seg) != size:
+                    raise ValueError("segment size mismatch")
+                if flags & (8 << i) and hashlib.sha256(seg).digest() != header[0xA0 + 0x20 * i:0xC0 + 0x20 * i]:
+                    raise ValueError("%s does not match the hash in its header" % ("text", "rodata", "data")[i])
+                img[offset:offset + size] = seg
+        except Exception as e:
+            raise ValueError("%s is damaged: %s. Copy the dump again." % (path, e)) from e
     return bytes(img)
 
 

@@ -5,6 +5,7 @@ import struct
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location(
     "o2n_shextract", Path(__file__).resolve().parents[1] / "tools/shaders/o2n_shextract.py")
@@ -31,6 +32,14 @@ class ShaderLz4Tests(unittest.TestCase):
             path.write_bytes(header + b"Xbcdefghijkl")
             with self.assertRaises(ValueError):
                 extract.nso_image(path)
+            # A truncated later file segment must fail before image allocation.
+            struct.pack_into("<I", header, 0x30, 0xfffffff0)
+            path.write_bytes(header + b"abcdefghijkl")
+            with patch.object(extract, "bytearray", create=True) as alloc:
+                with self.assertRaises(ValueError):
+                    extract.nso_image(path)
+                alloc.assert_not_called()
+            struct.pack_into("<I", header, 0x30, 0x108)
             struct.pack_into("<I", header, 0x34, 0xfffff000)
             path.write_bytes(header + b"abcdefghijkl")
             with self.assertRaises(ValueError):
