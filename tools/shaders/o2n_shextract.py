@@ -274,12 +274,13 @@ def bnsh_shaders(d, base, label, found):
     def q(at):
         return struct.unpack_from("<Q", d, at)[0] if 0 <= at <= len(d) - 8 else None
 
-    if d[base + 0x60:base + 0x64] != b"grsc" or base + 0x88 > len(d):
+    if base < 0 or d[base + 0x60:base + 0x64] != b"grsc" or base + 0x88 > len(d):
         found.skipped["BNSH magic without a grsc block"] += 1
         return
     nvar = struct.unpack_from("<I", d, base + 0x7C)[0]
     pvar = q(base + 0x80)
-    if pvar is None or nvar > 1 << 20:
+    if (pvar is None or nvar > 1 << 20 or
+            (nvar and base + pvar + 0x40 * (nvar - 1) + 0x18 > len(d))):
         found.skipped["BNSH with a damaged variation table"] += 1
         return
     for v in range(nvar):
