@@ -266,7 +266,7 @@ def part_name(out, n):
 
 def gfx_scratch(blobs):
     """The most scratch per warp any graphics module among the entries needs."""
-    return max([scratch_of(entry_dksh(b)) for b in blobs if b[0] != DK_STAGE["cs"]] or [0])
+    return max([scratch_of(entry_dksh_view(b)) for b in blobs if b[0] != DK_STAGE["cs"]] or [0])
 
 
 def queue_scratch(gfx):
@@ -559,10 +559,16 @@ def remove_fix(out, why):
         print("%s removed: %s" % (fix, why))
 
 
-def entry_dksh(blob):
-    """The DKSH module inside a pack entry."""
+def entry_dksh_view(blob):
+    """A view of the DKSH module, without copying the pack entry."""
     ncb, ntx, nim, nsb, _flags, nc2 = struct.unpack_from("<6B", blob, 1)
-    return blob[(8 + 2 * (ncb + ntx + nim + nsb) + 6 * nc2 + 7) & ~7:]
+    at = (8 + 2 * (ncb + ntx + nim + nsb) + 6 * nc2 + 7) & ~7
+    return memoryview(blob)[at:]
+
+
+def entry_dksh(blob):
+    """The DKSH module inside a pack entry as bytes."""
+    return bytes(entry_dksh_view(blob))
 
 
 def main():
@@ -616,15 +622,17 @@ def main():
     stages = {}
     blobs, skipped, dropped, worst, big, refused = [], 0, 0, (-1, ""), [], []
     scratch = {}
+    chosen_count = len(chosen)
     for k in keys:
         if k in kept:
             b = kept[k]
-            dk, stages[k] = entry_dksh(b), stage_name.get(b[0], "?")
+            dk, stages[k] = entry_dksh_view(b), stage_name.get(b[0], "?")
         else:
-            b, s, d = entry(*chosen[k])
+            meta, dk = chosen.pop(k)
+            b, s, d = entry(meta, dk)
             skipped += s
             dropped += d
-            dk, stages[k] = chosen[k][1], chosen[k][0]["stage"]
+            stages[k] = meta["stage"]
         blobs.append(b)
         scratch[k] = scratch_of(dk)
         worst = max(worst, (scratch[k], k))
@@ -686,7 +694,7 @@ def main():
         out, len(keys), ", ".join("%s %d" % kv for kv in sorted(by.items())), off / 2**20,
         skipped))
     if kept:
-        print("%d shader(s) kept from %s, %d from the inputs" % (len(kept), base, len(chosen)))
+        print("%d shader(s) kept from %s, %d from the inputs" % (len(kept), base, chosen_count))
     if dropped:
         print("%d binding(s) outside the runtime's slot ranges were dropped" % dropped)
     print("largest scratch per warp: 0x%x (%s)" % worst)
