@@ -55,6 +55,21 @@ class ShaderGroupTests(unittest.TestCase):
             (gd / "k.glsl").write_bytes(b"source")
             self.assertEqual(shbuild.read_glsl(opts, "k"), b"source")
 
+    def test_group_hash_avoids_reloading_unchanged_source(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "comp").mkdir()
+            (root / "dksh").mkdir()
+            digest = hashlib.sha1(b"source").hexdigest()
+            (root / "comp/k.json").write_text(json.dumps(
+                {"glsl": digest, "uam": "compiler", "stage": "vs", "rc": 0}))
+            (root / "dksh/k.dksh").write_bytes(b"compiled")
+            compiler = shbuild.Compiler.__new__(shbuild.Compiler)
+            compiler.opts = SimpleNamespace(work=work, maxregs={})
+            compiler.uam_hash = "compiler"
+            with patch.object(shbuild, "read_glsl", side_effect=AssertionError("reloaded")):
+                self.assertIsNotNone(compiler.reused({"key": "k", "stage": "vs"}, digest))
+
     def test_missing_source_does_not_reuse_cache(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
@@ -102,7 +117,7 @@ class ShaderGroupTests(unittest.TestCase):
                 def __init__(self, _opts):
                     pass
 
-                def reused(self, job):
+                def reused(self, job, source_hash=None):
                     if job["key"] == "cached":
                         return "cached", 0, "", 1, ""
                     return None
@@ -132,7 +147,7 @@ class ShaderGroupTests(unittest.TestCase):
                 def __init__(self, _opts):
                     pass
 
-                def reused(self, job):
+                def reused(self, job, source_hash=None):
                     return None
 
                 def fresh(self, job):
