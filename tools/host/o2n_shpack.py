@@ -561,8 +561,12 @@ def remove_fix(out, why):
 
 def entry_dksh_view(blob):
     """A view of the DKSH module, without copying the pack entry."""
+    if len(blob) < 8:
+        raise ValueError("truncated shader entry header")
     ncb, ntx, nim, nsb, _flags, nc2 = struct.unpack_from("<6B", blob, 1)
     at = (8 + 2 * (ncb + ntx + nim + nsb) + 6 * nc2 + 7) & ~7
+    if at > len(blob) or len(blob) - at < 24:
+        raise ValueError("truncated shader bindings or module header")
     return memoryview(blob)[at:]
 
 
@@ -724,4 +728,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError as e:
+        sys.exit("o2n_shpack: %s" % e)
