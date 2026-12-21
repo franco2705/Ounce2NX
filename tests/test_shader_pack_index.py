@@ -1,0 +1,34 @@
+"""Reject damaged shader pack indexes before allocating or reading entries."""
+import importlib.util
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("o2n_shpack_test", ROOT / "tools/host/o2n_shpack.py")
+pack = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pack)
+
+
+class ShaderPackIndexTests(unittest.TestCase):
+    def test_valid_and_corrupt_indexes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "shaders.pack"
+            head = pack.MAGIC + struct.pack("<II", 1, pack.PACK_SCRATCH_SET)
+            path.write_bytes(head + struct.pack("<QII", 7, 32, 3) + b"abc")
+            entries, words = pack.read_pack(str(path))
+            self.assertEqual(entries, {"0000000000000007": b"abc"})
+            self.assertEqual(words, [pack.PACK_SCRATCH_SET])
+            for data in (head[:10], pack.MAGIC + struct.pack("<II", 0xffffffff, 0),
+                         head + b"x", head + struct.pack("<QII", 7, 16, 1),
+                         head + struct.pack("<QII", 7, 32, 4) + b"abc"):
+                with self.subTest(data=data):
+                    path.write_bytes(data)
+                    with self.assertRaises(ValueError):
+                        pack.read_pack(str(path))
+                    self.assertIn("cannot be read", pack.fix_plan(str(path), [], []))
+
+
+if __name__ == "__main__":
+    unittest.main()
