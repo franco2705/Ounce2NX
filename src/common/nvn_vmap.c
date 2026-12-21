@@ -90,9 +90,22 @@ uint64_t o2n_copy_extent(int32_t width, int32_t height, int32_t depth, uint32_t 
     uint64_t line = ((uint64_t)width + bw - 1) / bw * bpb;
     uint64_t rows = ((uint64_t)height + bh - 1) / bh;
     uint64_t r = row > 0 ? (uint64_t)row : line;
-    uint64_t im = image > 0 ? (uint64_t)image : r * rows;
-    uint64_t d = depth > 0 ? (uint64_t)depth : 1;
-    return (d - 1) * im + (rows - 1) * r + line;
+    uint64_t im, d = depth > 0 ? (uint64_t)depth : 1;
+    uint64_t planes, preceding_rows, extent;
+    if (image > 0) {
+        im = (uint64_t)image;
+    } else if (__builtin_mul_overflow(r, rows, &im)) {
+        /* An unused image stride need not fit when there is only one image. */
+        if (d > 1) return UINT64_MAX;
+        im = 0;
+    }
+    if (__builtin_mul_overflow(d - 1, im, &planes) ||
+        __builtin_mul_overflow(rows - 1, r, &preceding_rows) ||
+        __builtin_add_overflow(planes, preceding_rows, &extent) ||
+        __builtin_add_overflow(extent, line, &extent)) {
+        return UINT64_MAX;
+    }
+    return extent;
 }
 
 /* The newer GPUs' page kinds (NVIDIA's Turing MMU header dev_mmu.h,
