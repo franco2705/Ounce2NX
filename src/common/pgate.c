@@ -245,7 +245,8 @@ bool o2n_repeat_seen(O2nRepeat *r, uint64_t key, uint32_t gen)
     return evicted;
 }
 
-uint32_t o2n_repeat_streak(const O2nRepeat *r, uint64_t key, uint32_t gen)
+/* Lookups stop at the first unused slot in the same probe chain as insertion. */
+static const O2nRepeatEntry *repeat_find(const O2nRepeat *r, uint64_t key)
 {
     if (!key) {
         key = 1;
@@ -254,29 +255,23 @@ uint32_t o2n_repeat_streak(const O2nRepeat *r, uint64_t key, uint32_t gen)
     for (uint32_t i = 0; i < O2N_REPEAT_PROBE; i++) {
         const O2nRepeatEntry *c = &r->e[(h + i) & (O2N_REPEAT_SLOTS - 1)];
         if (c->key == key) {
-            return c->last == gen ? c->streak : 0;
+            return c;
         }
         if (!c->key) {
-            return 0;
+            break;
         }
     }
-    return 0;
+    return NULL;
+}
+
+uint32_t o2n_repeat_streak(const O2nRepeat *r, uint64_t key, uint32_t gen)
+{
+    const O2nRepeatEntry *c = repeat_find(r, key);
+    return c && c->last == gen ? c->streak : 0;
 }
 
 uint32_t o2n_repeat_age(const O2nRepeat *r, uint64_t key, uint32_t gen)
 {
-    if (!key) {
-        key = 1;
-    }
-    uint32_t h = repeat_home(key);
-    for (uint32_t i = 0; i < O2N_REPEAT_PROBE; i++) {
-        const O2nRepeatEntry *c = &r->e[(h + i) & (O2N_REPEAT_SLOTS - 1)];
-        if (c->key == key) {
-            return c->last && c->last <= gen ? gen - c->last : UINT32_MAX;
-        }
-        if (!c->key) {
-            return UINT32_MAX;
-        }
-    }
-    return UINT32_MAX;
+    const O2nRepeatEntry *c = repeat_find(r, key);
+    return c && c->last && c->last <= gen ? gen - c->last : UINT32_MAX;
 }
