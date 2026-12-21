@@ -55,6 +55,11 @@ class ShaderPackViewTests(unittest.TestCase):
             self.assertEqual(pack.entry_dksh(entries[keys[0]]), module(3))
             self.assertEqual(pack.entry_dksh(entries[keys[1]]), module(2))
 
+    def test_truncated_module_views_are_rejected(self):
+        for blob in (b"", bytes(7), bytes(8), bytes([0, 255]) + bytes(6)):
+            with self.subTest(size=len(blob)), self.assertRaises(ValueError):
+                pack.entry_dksh_view(blob)
+
     def test_module_view_shares_storage(self):
         header = struct.pack("<7Bx", 0, 1, 1, 0, 1, 0, 1)
         body = header + bytes(16)  # three binding pairs, one C2 record, padding
