@@ -99,9 +99,45 @@ static void test_shuffled_build(void)
     o2n_romfs_free(&b);
 }
 
+/* Prefixes that end at a component boundary, a partial component, or
+   an explicit directory must all produce the same tree in either order. */
+static void test_prefix_boundaries(void)
+{
+    O2nRomfsEntry entries[] = {
+        {"a", 0, true}, {"a-/x", 1, false}, {"a/b", 0, true},
+        {"a/b/c", 2, false}, {"a/bb/c", 3, false}, {"a0/x", 4, false},
+        {"a/b/d", 5, false}, {"a-/y", 6, false}, {"z", 7, false}
+    };
+    enum { N = sizeof(entries) / sizeof(entries[0]) };
+    O2nRomfsEntry reversed[N];
+    const char *names[N];
+    for (unsigned i = 0; i < N; i++) {
+        reversed[i] = entries[N - 1 - i];
+        names[i] = entries[i].path;
+    }
+    O2nRomfsImage a, b;
+    char error[128];
+    assert(o2n_romfs_build(entries, N, &a, error, sizeof(error)) == 0);
+    assert(o2n_romfs_build(reversed, N, &b, error, sizeof(error)) == 0);
+    assert(a.dir_count == 6 && a.file_count == 7);
+    assert(a.meta_size == b.meta_size);
+    assert(memcmp(a.header, b.header, sizeof(a.header)) == 0);
+    assert(memcmp(a.meta, b.meta, a.meta_size) == 0);
+    for (unsigned i = 0; i < N; i++) {
+        const O2nRomfsFile *file = o2n_romfs_find_file(&a, names, entries[i].path);
+        assert(entries[i].dir ? !file : file && file->size == entries[i].size);
+    }
+    o2n_romfs_free(&a);
+    o2n_romfs_free(&b);
+
+    O2nRomfsEntry collision[] = {{"a", 1, false}, {"a/b", 1, false}};
+    assert(o2n_romfs_build(collision, 2, &a, error, sizeof(error)) < 0);
+}
+
 int main(void)
 {
     test_shuffled_build();
+    test_prefix_boundaries();
     test_overlay_lookup();
     O2nRomfsImage img;
     O2nRomfsSpan span;
