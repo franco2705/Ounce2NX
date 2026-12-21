@@ -35,6 +35,8 @@ fi
 "$tmp/nso"
 "$cc" "${flags[@]}" -ffunction-sections -fdata-sections -Wl,--gc-sections src/common/content.c src/common/dump.c src/common/dlc.c src/common/remove.c src/common/util.c tests/test_content_ids.c -o "$tmp/content_ids"
 "$tmp/content_ids"
+"$cc" "${flags[@]}" src/common/dlc.c src/common/util.c tests/test_dlc_indices.c -o "$tmp/dlc_indices"
+"$tmp/dlc_indices"
 "$cc" "${flags[@]}" src/common/romfs.c src/common/util.c tests/test_romfs.c -o "$tmp/romfs"
 "$tmp/romfs"
 "$cc" "${flags[@]}" -ffunction-sections -fdata-sections -Wl,--gc-sections src/common/config.c src/common/util.c src/common/patch.c src/common/bisect.c src/common/peek.c tests/test_config_reset.c -o "$tmp/config_reset"

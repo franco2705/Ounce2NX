@@ -98,47 +98,61 @@ int o2n_dlc_find_index(const O2nDlcSet *s, int32_t index)
     return o2n_dlc_find_data(s, s->base + (uint64_t)index);
 }
 
-/* The smallest index of the served and the installed DLC above last, or
-   -1 when there is none. */
-static int32_t next_index(const O2nDlcSet *s, const int32_t *sys, uint32_t nsys, int32_t last)
+/* The index space is 12 bits. A bitmap merges unsorted installed indices
+   with served ones in one pass, including duplicates only once. */
+static uint32_t walk_indices(const O2nDlcSet *s, const int32_t *sys, uint32_t nsys,
+                             uint32_t offset, uint32_t limit, uint8_t *out)
 {
-    int32_t best = -1;
+    if (!limit) {
+        return 0;
+    }
+    uint32_t bits[(O2N_DLC_INDEX_MASK + 1) / 32];
+    o2n_memset(bits, 0, sizeof(bits));
     for (uint32_t i = 0; s && i < s->count; i++) {
-        int32_t v = (int32_t)o2n_dlc_index(s->items[i].id);
-        if (v > last && (best < 0 || v < best)) {
-            best = v;
+        uint32_t v = o2n_dlc_index(s->items[i].id);
+        if (v) {
+            bits[v / 32] |= 1u << (v % 32);
         }
     }
     for (uint32_t i = 0; sys && i < nsys; i++) {
         int32_t v = sys[i];
-        if (v > 0 && (uint64_t)v <= O2N_DLC_INDEX_MASK && v > last && (best < 0 || v < best)) {
-            best = v;
+        if (v > 0 && (uint32_t)v <= O2N_DLC_INDEX_MASK) {
+            bits[(uint32_t)v / 32] |= 1u << ((uint32_t)v % 32);
         }
     }
-    return best;
+    uint32_t n = 0;
+    for (uint32_t w = 0; w < sizeof(bits) / sizeof(bits[0]); w++) {
+        uint32_t word = bits[w];
+        while (word) {
+            uint32_t bit = (uint32_t)__builtin_ctz(word);
+            word &= word - 1;
+            if (offset) {
+                offset--;
+                continue;
+            }
+            if (out) {
+                o2n_wr32(out + 4 * (size_t)n, w * 32 + bit);
+            }
+            if (++n == limit) {
+                return n;
+            }
+        }
+    }
+    return n;
 }
 
 uint32_t o2n_dlc_count(const O2nDlcSet *s, const int32_t *sys, uint32_t nsys)
 {
-    uint32_t n = 0;
-    for (int32_t v = next_index(s, sys, nsys, 0); v > 0; v = next_index(s, sys, nsys, v)) {
-        n++;
-    }
-    return n;
+    return walk_indices(s, sys, nsys, 0, UINT32_MAX, NULL);
 }
 
 uint32_t o2n_dlc_list(const O2nDlcSet *s, const int32_t *sys, uint32_t nsys, uint32_t offset,
                       uint32_t count, uint8_t *out, uint32_t cap)
 {
-    uint32_t k = 0, n = 0;
-    for (int32_t v = next_index(s, sys, nsys, 0); v > 0 && n < count && n < cap;
-         v = next_index(s, sys, nsys, v), k++) {
-        if (k >= offset) {
-            o2n_wr32(out + 4 * (size_t)n, (uint32_t)v);
-            n++;
-        }
+    if (!out) {
+        return 0;
     }
-    return n;
+    return walk_indices(s, sys, nsys, offset, count < cap ? count : cap, out);
 }
 
 int o2n_dlc_aoc(const O2nDlcSet *s, uint32_t cmd, const uint8_t *p, size_t n, O2nAocReq *r)
