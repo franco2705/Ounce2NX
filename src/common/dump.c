@@ -176,21 +176,38 @@ static int cmp_names(const void *a, const void *b)
 
 int o2n_dump_list(const char *games_dir, char names[][O2N_NAME_MAX], int cap)
 {
+    if (cap <= 0) {
+        return 0;
+    }
     DIR *d = opendir(games_dir);
     if (!d) {
         return 0;
     }
-    int n = 0;
+    int n = 0, largest = 0;
     struct dirent *e;
-    while ((e = readdir(d)) != NULL && n < cap) {
-        if (e->d_name[0] == '.') {
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.' || strlen(e->d_name) >= O2N_NAME_MAX) {
             continue;
         }
         char p[O2N_PATH_MAX];
         if (!o2n_path_join(p, sizeof(p), games_dir, e->d_name) || !is_dir(p)) {
             continue;
         }
-        o2n_strlcpy(names[n++], e->d_name, O2N_NAME_MAX);
+        if (n < cap) {
+            o2n_strlcpy(names[n], e->d_name, O2N_NAME_MAX);
+            if (strcmp(names[n], names[largest]) > 0) {
+                largest = n;
+            }
+            n++;
+        } else if (strcmp(e->d_name, names[largest]) < 0) {
+            /* Keep the alphabetically first cap names regardless of readdir order. */
+            o2n_strlcpy(names[largest], e->d_name, O2N_NAME_MAX);
+            for (int i = 0; i < n; i++) {
+                if (strcmp(names[i], names[largest]) > 0) {
+                    largest = i;
+                }
+            }
+        }
     }
     closedir(d);
     qsort(names, (size_t)n, O2N_NAME_MAX, cmp_names);
