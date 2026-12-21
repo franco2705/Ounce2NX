@@ -1154,6 +1154,8 @@ typedef struct {
 } PkgTrack;
 
 static PkgTrack g_pkg[PKG_TRACK];
+/* Conservative index for copy diagnostics; entries are never removed. */
+static O2nGpuGrains g_pkg_gpu_grains;
 
 static bool pkg_watched(const NvnTex *t)
 {
@@ -1312,6 +1314,7 @@ static void pkg_init(const NvnTex *t, uint64_t skip)
     e->size = t->storage_size - skip;
     e->cpu = (p->flags & NVN_POOL_CPU_NO_ACCESS) || !p->mem ? NULL : p->mem + t->off + skip;
     e->gpu = t->gpu;
+    o2n_gpu_grains_note(&g_pkg_gpu_grains, e->gpu, e->size);
     e->sig = pkg_sig(e->cpu, e->size);
     e->state = e->cpu && !e->sig ? PKG_ZERO_INIT : 0;
     __atomic_store_n(&g_pkg_in_pool[p->slot <= NVN_MAX_POOLS ? p->slot : 0], 1,
@@ -1407,6 +1410,9 @@ static void pkg_flush(const NvnPool *p, int64_t off, size_t n)
 
 static void pkg_copy(uint64_t dst, size_t n)
 {
+    if (!o2n_gpu_grains_maybe(&g_pkg_gpu_grains, dst, n)) {
+        return;
+    }
     uint32_t cnt = pkg_count();
     for (uint32_t i = 0; i < cnt; i++) {
         PkgTrack *e = pkg_entry(i);
