@@ -737,8 +737,6 @@ def nso_image(path):
                 _, offset, size = heads[i]
                 if len(seg) != size:
                     raise ValueError("segment size mismatch")
-                if flags & (8 << i) and hashlib.sha256(seg).digest() != header[0xA0 + 0x20 * i:0xC0 + 0x20 * i]:
-                    raise ValueError("%s does not match the hash in its header" % ("text", "rodata", "data")[i])
                 img[offset:offset + size] = seg
         except Exception as e:
             raise ValueError("%s is damaged: %s. Copy the dump again." % (path, e)) from e

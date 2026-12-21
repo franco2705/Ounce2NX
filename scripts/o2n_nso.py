@@ -3,6 +3,8 @@ its segments, and whether it was built with the stock uam."""
 
 # The runtime says this when built with the stock uam (app/Makefile builds
 # its upscaler shaders with external/bin/o2n-uam only when that exists).
+import hashlib
+
 STOCK_UAM_TEXT = b"built without Ounce2NX's uam"
 
 
@@ -64,11 +66,15 @@ def iter_nso_file(f, header, decode=lz4_block):
         raise ValueError("not an NSO")
     file_size = f.seek(0, 2)
     flags = int.from_bytes(header[0xc:0x10], "little")
+    if flags & ~0x3f:
+        raise ValueError("unknown NSO flags")
     segments = []
     for s in range(3):
         off = int.from_bytes(header[0x10 + 0x10 * s:0x14 + 0x10 * s], "little")
         size = int.from_bytes(header[0x18 + 0x10 * s:0x1c + 0x10 * s], "little")
         csize = int.from_bytes(header[0x60 + 4 * s:0x64 + 4 * s], "little")
+        if csize and off < 0x100:
+            raise ValueError("NSO segment overlaps the header")
         if off > file_size or csize > file_size - off:
             raise ValueError("truncated NSO segment")
         if not flags & (1 << s) and csize != size:
@@ -79,7 +85,14 @@ def iter_nso_file(f, header, decode=lz4_block):
         segment = f.read(csize)
         if len(segment) != csize:
             raise ValueError("truncated NSO segment")
-        yield decode(segment, size) if flags & (1 << s) else segment
+        decoded = decode(segment, size) if flags & (1 << s) else segment
+        if len(decoded) != size:
+            raise ValueError("NSO segment size mismatch")
+        if flags & (8 << s):
+            expected = header[0xa0 + 32 * s:0xc0 + 32 * s]
+            if hashlib.sha256(decoded).digest() != expected:
+                raise ValueError("NSO segment %d SHA-256 mismatch" % s)
+        yield decoded
 
 
 def iter_nso_segments(path, decode=lz4_block):
