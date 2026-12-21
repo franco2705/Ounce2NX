@@ -50,7 +50,6 @@ both checks, for a local test only.
 """
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -63,6 +62,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import o2n_hash  # noqa: E402
 import o2n_nso  # noqa: E402
 
 EXE = ".exe" if os.name == "nt" else ""
@@ -84,11 +84,7 @@ def system_tag():
 
 
 def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    return o2n_hash.sha256_file(path)
 
 
 def devkitpro_tool(name):
