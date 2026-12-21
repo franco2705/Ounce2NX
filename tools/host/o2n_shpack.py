@@ -492,6 +492,22 @@ def module_has_constants(head):
     return struct.unpack_from("<I", head, poff + 16)[0] != 0
 
 
+def module_constants_at(f, offset, size):
+    """Read only the module header and its program's constant-data field."""
+    if size < 24:
+        return None
+    f.seek(offset)
+    head = f.read(24)
+    if len(head) != 24:
+        return None
+    program = struct.unpack_from("<I", head, 16)[0]
+    if program > size - 20:
+        return None
+    f.seek(offset + program + 16)
+    field = f.read(4)
+    return struct.unpack("<I", field)[0] != 0 if len(field) == 4 else None
+
+
 def entries_with_constants(path):
     """{key: True if its module has constant data} of a pack and its later
     parts, reading only the start of each entry."""
@@ -513,8 +529,7 @@ def entries_with_constants(path):
                     raise ValueError("%s: truncated shader bindings" % p)
                 has = module_has_constants(b[at:])
                 if has is None:
-                    f.seek(off)
-                    has = module_has_constants(entry_dksh(f.read(size))) or False
+                    has = module_constants_at(f, off + at, size - at) or False
                 out.setdefault("%016x" % key, has)
     return out
 
