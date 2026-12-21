@@ -3254,8 +3254,9 @@ def cmd_job_watch(args):
             chunk = b""
         pos += len(chunk)
         buf += chunk
-        while b"\n" in buf:
-            line, buf = buf.split(b"\n", 1)
+        lines = buf.split(b"\n")
+        buf = lines.pop()  # Keep an incomplete record for the next read.
+        for line in lines:
             try:
                 o = json.loads(line.decode("utf-8", "replace"))
                 if not isinstance(o, dict):
