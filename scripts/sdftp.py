@@ -171,7 +171,6 @@ whose dump is not there is skipped.
 
 import contextlib
 import glob
-import hashlib
 import io
 import os
 import posixpath
@@ -182,6 +181,7 @@ import time
 from ftplib import Error as FtpError, error_temp
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import o2n_hash  # noqa: E402 (scripts/o2n_hash.py)
 import o2n_card  # noqa: E402 (scripts/o2n_card.py)
 import o2n_profile  # noqa: E402 (scripts/o2n_profile.py)
 
@@ -2739,8 +2739,7 @@ def pull_modules(card, profile, dest=None):
     def ours(path):
         if keep is None:
             return True
-        with open(path, "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest() in keep
+        return o2n_hash.sha256_file(path) in keep
 
     os.makedirs(dest, exist_ok=True)
     got = 0
