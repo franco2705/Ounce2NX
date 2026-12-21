@@ -23,12 +23,6 @@ class CopyExtentTests(unittest.TestCase):
                           rng.randrange(0, 2**63), rng.randrange(0, 2**63)))
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
-            # Only declarations are needed to compile the file. The image
-            # format functions are discarded and their values are not tested.
-            (path / "deko3d.h").write_text("""
-enum { DkImageFormat_S8, DkImageFormat_Z16, DkImageFormat_Z24X8,
-       DkImageFormat_Z24S8, DkImageFormat_ZF32_X24S8, DkImageFormat_ZF32 };
-""")
             (path / "driver.c").write_text("""
 #include <assert.h>
 #include <inttypes.h>
@@ -60,9 +54,8 @@ int main(void) {
 }
 """)
             subprocess.run(["cc", "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                            "-I", str(path), "-I", str(ROOT / "include"),
-                            str(ROOT / "src/common/nvn_vmap.c"), str(path / "driver.c"),
+                            "-I", str(ROOT / "include"),
+                            str(ROOT / "src/common/nvn_vmap_core.c"), str(path / "driver.c"),
                             "-o", str(path / "extent")], check=True)
             result = subprocess.run([str(path / "extent")], input="".join(
                 " ".join(map(str, case)) + "\n" for case in cases),

@@ -58,6 +58,8 @@ fi
 "$cc" "${flags[@]}" tests/test_ctl_hash.c -o "$tmp/ctl_hash"
 "$tmp/ctl_hash"
 "$cc" "${flags[@]}" tests/test_vmap_kind.c -o "$tmp/vmap_kind"
+"$cc" "${flags[@]}" src/common/nvn_vmap_core.c tests/test_vmap_core.c -o "$tmp/vmap_core"
+"$tmp/vmap_core"
 "$tmp/vmap_kind"
 "$cc" "${flags[@]}" tests/test_gpu_grains.c -o "$tmp/gpu_grains"
 "$tmp/gpu_grains"
