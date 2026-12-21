@@ -12,6 +12,23 @@ spec.loader.exec_module(pack)
 
 
 class ShaderPackIndexTests(unittest.TestCase):
+    def test_module_constants_beyond_initial_window(self):
+        import io
+
+        module = bytearray(1 << 20)
+        struct.pack_into("<I", module, 16, 2048)
+        struct.pack_into("<I", module, 2064, 1)
+        reads = []
+
+        class Reader(io.BytesIO):
+            def read(self, size=-1):
+                reads.append(size)
+                return super().read(size)
+
+        self.assertTrue(pack.module_constants_at(Reader(module), 0, len(module)))
+        self.assertEqual(reads, [24, 4])
+        self.assertIsNone(pack.module_constants_at(Reader(module), 0, 100))
+
     def test_valid_and_corrupt_indexes(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "shaders.pack"
