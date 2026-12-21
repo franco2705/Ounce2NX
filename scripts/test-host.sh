@@ -49,5 +49,7 @@ fi
 "$tmp/ctl_hash"
 "$cc" "${flags[@]}" tests/test_vmap_kind.c -o "$tmp/vmap_kind"
 "$tmp/vmap_kind"
+"$cc" "${flags[@]}" tests/test_gpu_grains.c -o "$tmp/gpu_grains"
+"$tmp/gpu_grains"
 python3 -I scripts/check_bananza_profile.py
 echo "Host regression suite passed."
