@@ -101,7 +101,8 @@ uint32_t o2n_cpuaddr_in_pool(uint64_t a, uint64_t n, uint64_t cpu, uint64_t size
    buffer: width x height x depth texels in blocks of bw x bh texels of bpb
    bytes, block rows row bytes apart and images image bytes apart (0 or less:
    packed), up to the end of the last block row's data (not its stride).
-   0 for an empty region or a format without a block size. */
+   0 for an empty region or a format without a block size; UINT64_MAX if
+   the extent cannot be represented. */
 uint64_t o2n_copy_extent(int32_t width, int32_t height, int32_t depth, uint32_t bw, uint32_t bh,
                          uint32_t bpb, int64_t row, int64_t image);
 
