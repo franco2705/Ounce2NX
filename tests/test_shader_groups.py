@@ -55,6 +55,18 @@ class ShaderGroupTests(unittest.TestCase):
             (gd / "k.glsl").write_bytes(b"source")
             self.assertEqual(shbuild.read_glsl(opts, "k"), b"source")
 
+    def test_missing_source_does_not_reuse_cache(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "comp").mkdir()
+            (root / "comp/k.json").write_text('{"rc": 0}')
+            compiler = shbuild.Compiler.__new__(shbuild.Compiler)
+            compiler.opts = SimpleNamespace(work=work)
+            self.assertIsNone(compiler.reused({"key": "k", "stage": "vs"}))
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    shbuild.require_glsl(compiler.opts, "k")
+
     def test_cache_checks_stage_and_accepts_legacy_records(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
