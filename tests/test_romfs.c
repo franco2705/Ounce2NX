@@ -1,5 +1,6 @@
 /* Host-only coverage of the native RomFS builder and span lookup. */
 #include "o2n/romfs.h"
+#include "o2n/util.h"
 
 #include <assert.h>
 #include <string.h>
@@ -107,6 +108,26 @@ int main(void)
     assert(memcmp(img.meta, other.meta, img.meta_size) == 0);
     o2n_romfs_free(&img);
     o2n_romfs_free(&other);
+
+    /* Consecutive files can share a parent; equal-length parents must
+       still be distinguished. Check the actual metadata references. */
+    O2nRomfsEntry parents[] = {
+        {"bb/z", 1, false}, {"aa/y", 1, false}, {"root", 1, false},
+        {"bb/a", 1, false}, {"aa/a", 1, false}
+    };
+    assert(o2n_romfs_build(parents, 5, &img, error, sizeof(error)) == 0);
+    uint32_t dir_at = (uint32_t)(o2n_rd64(img.header + 0x18) - img.meta_offset);
+    uint32_t file_at = (uint32_t)(o2n_rd64(img.header + 0x38) - img.meta_offset);
+    const char *expected_parent[] = {"aa", "aa", "bb", "bb", ""};
+    for (unsigned i = 0; i < 5; i++) {
+        const uint8_t *file = img.meta + file_at;
+        const uint8_t *dir = img.meta + dir_at + o2n_rd32(file);
+        uint32_t len = o2n_rd32(dir + 20);
+        assert(len == strlen(expected_parent[i]));
+        assert(memcmp(dir + 24, expected_parent[i], len) == 0);
+        file_at += 32 + ((o2n_rd32(file + 28) + 3) & ~3u);
+    }
+    o2n_romfs_free(&img);
 
     O2nRomfsEntry conflict[] = {{"a/b", 1, false}, {"a", 2, false}};
     assert(o2n_romfs_build(conflict, 2, &img, error, sizeof(error)) < 0);
