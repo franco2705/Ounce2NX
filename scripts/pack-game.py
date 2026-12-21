@@ -44,7 +44,6 @@ Profile keys:
                    less than the sizes above)
 """
 
-import hashlib
 import json
 import os
 import re
@@ -58,6 +57,7 @@ import tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import o2n_profile  # noqa: E402 (scripts/o2n_profile.py)
+import o2n_hash  # noqa: E402 (scripts/o2n_hash.py)
 import o2n_nso  # noqa: E402 (scripts/o2n_nso.py)
 APP_MIN = 0x0100000000010000
 APP_MAX = 0x01FFFFFFFFFFFFFF
@@ -432,8 +432,7 @@ def hbp_keyset(keys, tmp):
 def sha256_of(path):
     """A file's SHA-256 (hex), or "unreadable"."""
     try:
-        with open(path, "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest()
+        return o2n_hash.sha256_file(path)
     except OSError:
         return "unreadable"
 
