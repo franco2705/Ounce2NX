@@ -119,7 +119,9 @@ static void spill_give_back(O2nNvnCmd *c)
     for (uint32_t i = 0; give && i <= O2N_NVN_SPILL_MAX && spill_of(c, b); i++) {
         O2nNvnSpill *next = b->next;
         uint8_t *d = (uint8_t *)(b + 1);
-        if (c->cur >= d && c->cur <= d + O2N_NVN_SPILL_DATA) {
+        /* cur may point into the game's unrelated command memory. */
+        uintptr_t cur = (uintptr_t)c->cur, start = (uintptr_t)d;
+        if (cur >= start && cur - start <= O2N_NVN_SPILL_DATA) {
             c->cur = c->end = c->piece = NULL;
         }
         b->owner = NULL;
