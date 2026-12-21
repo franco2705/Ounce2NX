@@ -1432,19 +1432,22 @@ class Compiler:
         (UamChanges). uam reads the source unpacked to tmp/, deleted after."""
         return self.reused(job) or self.fresh(job)
 
-    def reused(self, job):
-        """compile()'s answer from the saved result, or None when the
-        source has to be compiled."""
+    def reused(self, job, source_hash=None):
+        """Use the saved result when its source and compiler still match.
+        A hash from the grouping pass avoids reading the same GLSL again."""
         key = job["key"]
         w = self.opts.work
         m = read_json(os.path.join(w, "comp", key + ".json"))
         if not isinstance(m, dict):
             return None
-        data = read_glsl(self.opts, key)
-        if data is None:
-            return None
+        data = None
+        if source_hash is None:
+            data = read_glsl(self.opts, key)
+            if data is None:
+                return None
+            source_hash = hashlib.sha1(data).hexdigest()
         dst = os.path.join(w, "dksh", key + ".dksh")
-        h = hashlib.sha1(data).hexdigest()
+        h = source_hash
         cap = self.opts.maxregs.get(key, 0)
         # A result that cannot be read, or a shader file left empty, is
         # compiled again: a machine that stopped before they reached the
@@ -1455,6 +1458,10 @@ class Compiler:
                 m.get("maxreg", 0) == cap and \
                 "rc" in m and (m["rc"] != 0 or nonempty(dst)):
             same = m.get("uam") == self.uam_hash
+            if not same and data is None:
+                data = read_glsl(self.opts, key)
+                if data is None:
+                    return None
             if same or self.changes.keeps(m, data, dst):
                 if not same:
                     with self.kept_lock:
@@ -1516,13 +1523,14 @@ def compile_all(opts, comp, todo):
     c = Compiler(opts)
     os.makedirs(os.path.join(opts.work, "tmp"), exist_ok=True)
     groups = collections.defaultdict(list)
-    size = {}
+    size, hashes = {}, {}
     for j in todo:
         data = require_glsl(opts, j["key"])
         size[j["key"]] = len(data)
         # uam receives the stage separately via -s. Identical text compiled
         # for different stages can produce different machine code.
-        groups[(hashlib.sha1(data).hexdigest(), j["stage"],
+        hashes[j["key"]] = hashlib.sha1(data).hexdigest()
+        groups[(hashes[j["key"]], j["stage"],
                 opts.maxregs.get(j["key"], 0))].append(j)
     ordered_groups = sorted(groups.values(), key=lambda g: -size[g[0]["key"]])
     reps = [g[0] for g in ordered_groups]
@@ -1542,7 +1550,7 @@ def compile_all(opts, comp, todo):
             # A previous build may have cached a different member of this
             # group. Prefer any valid result to starting uam again.
             for job in group:
-                result = c.reused(job)
+                result = c.reused(job, hashes[job["key"]])
                 if result:
                     return job, result
             return group[0], None
