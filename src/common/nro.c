@@ -33,10 +33,12 @@ static void dynamic_tables(const uint8_t *img, uint64_t size, O2nNsoHeader *h)
     }
     int64_t dyn = (int64_t)mod0 + (int32_t)o2n_rd32(img + mod0 + 4);
     uint64_t symtab = 0, strtab = 0, strsz = 0, syment = 24, hash = 0;
+    bool terminated = false;
     for (int64_t at = dyn; at >= 0 && (uint64_t)at + 16 <= size && at < dyn + 0x1000 * 16;
          at += 16) {
         uint64_t tag = o2n_rd64(img + at), val = o2n_rd64(img + at + 8);
         if (tag == DT_NULL) {
+            terminated = true;
             break;
         }
         switch (tag) {
@@ -56,6 +58,9 @@ static void dynamic_tables(const uint8_t *img, uint64_t size, O2nNsoHeader *h)
             syment = val;
             break;
         }
+    }
+    if (!terminated) {
+        return; /* Do not install tables from an unterminated dynamic array. */
     }
     uint64_t nsym = 0;
     if (hash && hash <= size && size - hash >= 8) {

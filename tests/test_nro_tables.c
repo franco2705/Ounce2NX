@@ -54,5 +54,14 @@ int main(void)
     entry(0x1b0, 10, UINT64_MAX);
     assert(o2n_nro_parse(image, sizeof(image), 0, &out, NULL, 0) == 0);
     assert(out.hdr.dynsym_size == 0 && out.hdr.dynstr_size == 0);
+    entry(0x180, 4, 0x1000);
+    entry(0x190, 6, 0x1100);
+    entry(0x1a0, 5, 0x1200);
+    entry(0x1b0, 10, 16);
+    for (size_t at = 0x1c0; at < sizeof(image); at += 16) {
+        entry(at, 1, 0);
+    }
+    assert(o2n_nro_parse(image, sizeof(image), 0, &out, NULL, 0) == 0);
+    assert(out.hdr.dynsym_size == 0 && out.hdr.dynstr_size == 0);
     return 0;
 }
