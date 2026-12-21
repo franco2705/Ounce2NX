@@ -58,14 +58,15 @@ static void dynamic_tables(const uint8_t *img, uint64_t size, O2nNsoHeader *h)
         }
     }
     uint64_t nsym = 0;
-    if (hash && hash + 8 <= size) {
+    if (hash && hash <= size && size - hash >= 8) {
         nsym = o2n_rd32(img + hash + 4); /* nchain: one entry per symbol */
     } else if (strtab > symtab && syment) {
         nsym = (strtab - symtab) / syment;
     }
     uint64_t ro = h->seg[1].mem_off, ro_end = ro + h->seg[1].size;
-    if (syment != 24 || !nsym || symtab < ro || symtab + nsym * 24 > ro_end || strtab < ro ||
-        strtab + strsz > ro_end) {
+    if (syment != 24 || !nsym || symtab < ro || symtab > ro_end ||
+        nsym > (ro_end - symtab) / 24 || strtab < ro || strtab > ro_end ||
+        strsz > ro_end - strtab) {
         return;
     }
     h->dynsym_off = (uint32_t)(symtab - ro);
