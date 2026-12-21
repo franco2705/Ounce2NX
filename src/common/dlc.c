@@ -82,9 +82,16 @@ bool o2n_dlc_add(O2nDlcSet *s, uint64_t id, const void *data)
 
 int o2n_dlc_find_data(const O2nDlcSet *s, uint64_t data_id)
 {
-    for (uint32_t i = 0; s && i < s->count; i++) {
-        if (s->items[i].id == data_id) {
-            return (int)i;
+    uint32_t lo = 0, hi = s ? s->count : 0;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        uint64_t id = s->items[mid].id;
+        if (id < data_id) {
+            lo = mid + 1;
+        } else if (id > data_id) {
+            hi = mid;
+        } else {
+            return (int)mid;
         }
     }
     return -1;

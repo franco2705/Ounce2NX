@@ -16,6 +16,14 @@ int main(void)
         assert(o2n_dlc_add(&s, 0x10000u + index, NULL));
         present[index] = 1;
     }
+    for (unsigned i = 0; i < 32; i++) {
+        uint64_t id = 0x10000u + i * 127 + 1;
+        assert(o2n_dlc_find_data(&s, id) == (int)i);
+        assert(o2n_dlc_find_index(&s, (int32_t)(i * 127 + 1)) == (int)i);
+        assert(o2n_dlc_find_data(&s, id - 1) == -1);
+    }
+    assert(o2n_dlc_find_data(NULL, 0) == -1);
+    assert(o2n_dlc_find_data(&s, UINT64_MAX) == -1);
     for (unsigned i = 0; i < 256; i++) {
         seed = seed * 1664525u + 1013904223u;
         sys[i] = (int32_t)((seed >> 12) & 8191) - 2048;
