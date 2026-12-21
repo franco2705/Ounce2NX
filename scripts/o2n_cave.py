@@ -53,34 +53,50 @@ def elf_parts(obj):
     """The .text bytes, its symbols {name: (value, defined)} and its
     relocations [(offset, type, symbol name, addend)] of a relocatable
     little-endian ELF64 object."""
-    if obj[:4] != b"\x7fELF" or obj[4] != 2 or obj[5] != 1:
+    if len(obj) < 0x40 or obj[:4] != b"\x7fELF" or obj[4] != 2 or obj[5] != 1:
         raise Fail("the assembler did not give a little-endian ELF64 object")
     shoff, = struct.unpack_from("<Q", obj, 0x28)
     shentsize, shnum, shstrndx = struct.unpack_from("<HHH", obj, 0x3A)
+    if (shentsize != 0x40 or not shnum or shstrndx >= shnum or
+            shoff > len(obj) or shnum * shentsize > len(obj) - shoff):
+        raise Fail("invalid ELF section table")
     secs = []
     for i in range(shnum):
         name, typ, flags, _addr, off, size, link, info, _align, entsize = struct.unpack_from(
             "<IIQQQQIIQQ", obj, shoff + i * shentsize)
+        if typ != 8 and (off > len(obj) or size > len(obj) - off):  # SHT_NOBITS has no file data
+            raise Fail("ELF section outside the object")
         secs.append(dict(name=name, type=typ, flags=flags, off=off, size=size, link=link,
                          info=info, entsize=entsize))
     shstr = secs[shstrndx]
 
     def cstr(sec, o):
-        b = obj[sec["off"] + o:]
-        return b[:b.index(0)].decode()
+        if sec["type"] != 3 or o >= sec["size"]:
+            raise Fail("invalid ELF string table offset")
+        start, end = sec["off"] + o, sec["off"] + sec["size"]
+        stop = obj.find(b"\0", start, end)
+        if stop < 0:
+            raise Fail("unterminated ELF string")
+        try:
+            return obj[start:stop].decode()
+        except UnicodeDecodeError as e:
+            raise Fail("invalid ELF string") from e
 
     for s in secs:
         s["name"] = cstr(shstr, s["name"])
     text_i = next((i for i, s in enumerate(secs) if s["name"] == ".text"), None)
-    if text_i is None:
-        raise Fail("no .text section")
+    if text_i is None or secs[text_i]["type"] != 1:
+        raise Fail("no .text data section")
     SHF_ALLOC = 2
     for i, s in enumerate(secs):
         if i != text_i and s["flags"] & SHF_ALLOC and s["size"]:
             raise Fail("section %s is not empty: the cave holds only .text "
                        "(read-only, no variables)" % s["name"])
     text = obj[secs[text_i]["off"]:secs[text_i]["off"] + secs[text_i]["size"]]
-    symtab = next(s for s in secs if s["type"] == 2)
+    symtab = next((s for s in secs if s["type"] == 2), None)
+    if (symtab is None or symtab["link"] >= len(secs) or
+            symtab["entsize"] != 24 or symtab["size"] % 24):
+        raise Fail("invalid ELF symbol table")
     strtab = secs[symtab["link"]]
     syms = []
     for k in range(symtab["size"] // 24):
@@ -91,12 +107,16 @@ def elf_parts(obj):
     relocs = []
     for s in secs:
         if s["type"] == 4 and s["info"] == text_i:  # SHT_RELA for .text
+            if s["entsize"] != 24 or s["size"] % 24 or s["link"] != secs.index(symtab):
+                raise Fail("invalid ELF relocation table")
             for k in range(s["size"] // 24):
                 off, info, addend = struct.unpack_from("<QQq", obj, s["off"] + k * 24)
+                if info >> 32 >= len(syms) or off % 4 or off + 4 > len(text):
+                    raise Fail("invalid ELF relocation")
                 sym = syms[info >> 32]
                 relocs.append((off, info & 0xFFFFFFFF, sym[0], sym[1], addend))
-        elif s["type"] in (4, 9) and s["info"] != text_i and s["size"]:
-            raise Fail("relocations outside .text")
+        elif s["type"] in (4, 9) and s["size"]:
+            raise Fail("unsupported relocation section")
     return text, labels, relocs
 
 
