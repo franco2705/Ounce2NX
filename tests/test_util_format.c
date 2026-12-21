@@ -93,6 +93,15 @@ int main(void)
                      LONG_MIN, LLONG_MIN, ULONG_MAX, ULLONG_MAX, (size_t)123,
                      (ptrdiff_t)-45, (size_t)0xabcd);
     assert(a == b && strcmp(actual, expected) == 0);
+    a = o2n_snprintf(actual, sizeof(actual), "[%*s][%*d]", -8, "abc", -6, 42);
+    b = snprintf(expected, sizeof(expected), "[%*s][%*d]", -8, "abc", -6, 42);
+    assert(a == b && strcmp(actual, expected) == 0);
+    /* Exercise oversized formats without the compiler's printf diagnostics. */
+    int (*volatile format)(char *, size_t, const char *, ...) = o2n_snprintf;
+    a = format(actual, 4, "%999999999999999999999u", 1u);
+    assert(a == INT_MAX && strcmp(actual, "   ") == 0);
+    a = format(actual, 4, "%*s", INT_MIN, "abc");
+    assert(a == INT_MAX && strcmp(actual, "abc") == 0);
     a = o2n_snprintf(actual, 4, "%llu", ULLONG_MAX);
     b = snprintf(expected, sizeof(expected), "%llu", ULLONG_MAX);
     expected[3] = 0;
