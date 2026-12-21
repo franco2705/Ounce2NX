@@ -68,6 +68,7 @@ Reads only the dump you point it at; the output is game data, keep it
 outside the tree. Run it with external/shader-venv/bin/python3 (make
 shader-tools): without the lz4 module, LZ4 data is decoded in Python, slowly.
 """
+from bisect import bisect_right
 import collections
 import concurrent.futures as cf
 import hashlib
@@ -396,6 +397,17 @@ def bahs_programs(d, recs, o):
     return list(zip(bases, bases[1:]))
 
 
+def bahs_entries(candidates):
+    """Exclude entries inside any control header, using sorted header starts."""
+    starts = sorted({c for c, _, _ in candidates.values()})
+    entries = set()
+    for a in candidates:
+        i = bisect_right(starts, a)
+        if not i or a >= starts[i - 1] + KEY_CTL:
+            entries.add(a)
+    return entries
+
+
 def bahs_shaders(d, label, found):
     """agl's shader archive (.sharcb, magic BAHS): +0x18 code region length,
     +0x1c its start. Each binary has a 16-byte entry in the table area: {u32
@@ -428,8 +440,7 @@ def bahs_shaders(d, label, found):
         if nvn2_stage(ctl, code) is None:
             continue
         cand[a] = (c, ctl, code)
-    spans = [(c, c + KEY_CTL) for c, _, _ in cand.values()]
-    entries = {a for a in cand if not any(lo <= a < hi for lo, hi in spans)}
+    entries = bahs_entries(cand)
     array = bahs_records(d, region, entries)
     progs = []
     if array is not None:
