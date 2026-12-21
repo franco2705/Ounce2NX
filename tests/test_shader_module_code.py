@@ -12,6 +12,25 @@ spec.loader.exec_module(build)
 
 
 class ShaderModuleCodeTests(unittest.TestCase):
+    def test_reads_only_required_sections(self):
+        import io
+        from unittest.mock import patch
+
+        data = bytearray(1 << 20)
+        struct.pack_into("<III", data, 8, 4096, 16, 128)
+        struct.pack_into("<II", data, 128, 5, 0)
+        data[4096:4112] = b"0123456789abcdef"
+        reads = []
+
+        class Reader(io.BytesIO):
+            def read(self, size=-1):
+                reads.append((self.tell(), size))
+                return super().read(size)
+
+        with patch("builtins.open", return_value=Reader(data)):
+            self.assertEqual(build.module_code("unused"), (0, b"0123456789abcdef"))
+        self.assertEqual(reads, [(0, 20), (128, 8), (4096, 16)])
+
     def test_code_and_invalid_sections(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "shader.dksh"
