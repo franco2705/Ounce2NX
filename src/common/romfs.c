@@ -142,6 +142,7 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
         return -1;
     }
     uint32_t nf = 0;
+    bool sorted = true;
     for (uint32_t i = 0; i < count; i++) {
         const char *p = entries[i].path;
         size_t len = p ? strlen(p) : 0;
@@ -151,9 +152,14 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
             return -1;
         }
         ordered[i] = &entries[i];
+        if (i && sorted && strcmp(entries[i - 1].path, p) > 0) {
+            sorted = false;
+        }
         nf += !entries[i].dir;
     }
-    qsort(ordered, count, sizeof(*ordered), by_entry_path);
+    if (!sorted) {
+        qsort(ordered, count, sizeof(*ordered), by_entry_path);
+    }
     uint32_t max_dirs = 1;
     for (uint32_t i = 0; i < count; i++) {
         const char *p = ordered[i]->path;
