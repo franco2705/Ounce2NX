@@ -235,11 +235,12 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     /* Both arrays are sorted. Merge their paths to detect file/directory
        collisions without a binary search for every file. */
     uint32_t di = 0;
-    for (uint32_t i = 0; i < nf; i++) {
-        while (di < nd && strcmp(dirs[di].path, files[i].path) < 0) {
+    for (uint32_t i = 0; i < nf && di < nd; i++) {
+        int cmp;
+        while (di < nd && (cmp = strcmp(dirs[di].path, files[i].path)) < 0) {
             di++;
         }
-        if (di < nd && strcmp(dirs[di].path, files[i].path) == 0) {
+        if (di < nd && cmp == 0) {
             o2n_snprintf(err, errsz, "RomFS path \"%s\" is a file and a directory", files[i].path);
             goto out;
         }
