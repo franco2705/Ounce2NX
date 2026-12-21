@@ -571,6 +571,18 @@ def entry_dksh(blob):
     return bytes(entry_dksh_view(blob))
 
 
+def input_pair(value, split_drive=os.path.splitdrive):
+    """Split a shader/metadata pair after any Windows drive prefix."""
+    drive, _ = split_drive(value)
+    at = value.find(":", len(drive))
+    if at < 0:
+        # A one-letter relative directory can resemble a drive prefix.
+        at = value.find(":")
+    if at < 0:
+        raise ValueError("expected shader-directory:metadata-directory")
+    return value[:at], value[at + 1:]
+
+
 def main():
     args = sys.argv[1:]
     if args[:1] == ["--sbuf-table"]:
@@ -598,7 +610,10 @@ def main():
     main_pack = os.path.basename(out) != FIX_NAME
     chosen = {}
     for p in pairs:
-        dk, meta = p.split(":", 1)
+        try:
+            dk, meta = input_pair(p)
+        except ValueError as e:
+            sys.exit(str(e))
         for name in sorted(os.listdir(dk)):
             if not name.endswith(".dksh"):
                 continue
