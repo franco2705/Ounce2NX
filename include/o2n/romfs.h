@@ -228,3 +228,7 @@ int o2n_rovl_parse(const uint8_t *d, size_t n, uint64_t pack_size, O2nRovlEntry 
    entry, then offset. Safe on game threads. */
 uint64_t o2n_rovl_piece(const O2nRovl *ov, uint32_t n, uint32_t entry, uint64_t off, uint64_t len,
                         uint64_t *pack, uint32_t *index);
+
+/* As o2n_rovl_piece, with an advisory previously returned range index. */
+uint64_t o2n_rovl_piece_hint(const O2nRovl *ov, uint32_t n, uint32_t entry, uint64_t off,
+                             uint64_t len, uint32_t hint, uint64_t *pack, uint32_t *index);
