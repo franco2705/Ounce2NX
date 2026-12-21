@@ -13,6 +13,13 @@ SPEC.loader.exec_module(pack)
 
 
 class RomfsPackTests(unittest.TestCase):
+    def test_layout_rejects_oversized_parts_before_allocation(self):
+        with patch.object(pack, "PART_SIZE", 32), patch.object(pack, "PART_MAX", 2):
+            self.assertEqual(pack.layout([("a", 64, 0, False)]), ([0], 64, [32, 32]))
+            for size in (65, 1 << 100, -1):
+                with self.subTest(size=size), self.assertRaises(pack.Error):
+                    pack.layout([("a", size, 0, False)])
+
     def test_unreadable_directory_is_not_silently_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.object(pack.os, "scandir", side_effect=PermissionError(13, "denied", tmp)):
