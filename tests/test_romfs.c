@@ -41,6 +41,12 @@ static void test_overlay_lookup(void)
                 }
                 assert(o2n_rovl_piece(ranges, 100, entry, off, len, &pack, &index) == expected_len);
                 assert(pack == expected_pack && index == expected_index);
+                const uint32_t hints[] = {0, 13, 50, 99, 100, UINT32_MAX, expected_index};
+                for (unsigned h = 0; h < sizeof(hints) / sizeof(hints[0]); h++) {
+                    assert(o2n_rovl_piece_hint(ranges, 100, entry, off, len, hints[h],
+                                                &pack, &index) == expected_len);
+                    assert(pack == expected_pack && index == expected_index);
+                }
             }
         }
     }
