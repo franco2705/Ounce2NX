@@ -168,6 +168,11 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
         for (size_t k = 0; k <= len; k++) {
             if (((k < len && p[k] == '/') || (k == len && ordered[i]->dir)) &&
                 !previous_has_dir(prev, p, k)) {
+                if (max_dirs == UINT32_MAX) {
+                    free(ordered);
+                    o2n_snprintf(err, errsz, "too many RomFS directories");
+                    return -1;
+                }
                 max_dirs++;
             }
         }
@@ -258,8 +263,13 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
             o2n_snprintf(err, errsz, "RomFS directory \"%s\" has no parent", d->path);
             goto out;
         }
+        uint32_t entry_size = DIR_ENTRY + align4(d->name_len);
+        if (entry_size > UINT32_MAX - dir_table) {
+            o2n_snprintf(err, errsz, "RomFS directory table is too large");
+            goto out;
+        }
         d->entry_offset = dir_table;
-        dir_table += DIR_ENTRY + align4(d->name_len);
+        dir_table += entry_size;
     }
     uint32_t last_parent = NONE, parent_len = 0;
     for (uint32_t i = 0; i < nf; i++) {
@@ -277,8 +287,13 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
             o2n_snprintf(err, errsz, "RomFS file \"%s\" has no parent", f->path);
             goto out;
         }
+        uint32_t entry_size = FILE_ENTRY + align4(f->name_len);
+        if (entry_size > UINT32_MAX - file_table) {
+            o2n_snprintf(err, errsz, "RomFS file table is too large");
+            goto out;
+        }
         f->entry_offset = file_table;
-        file_table += FILE_ENTRY + align4(f->name_len);
+        file_table += entry_size;
         if (part > UINT64_MAX - 15) {
             o2n_snprintf(err, errsz, "RomFS file data is too large");
             goto out;
