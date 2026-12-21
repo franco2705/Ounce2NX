@@ -20,6 +20,9 @@ class ShaderPackIndexTests(unittest.TestCase):
             entries, words = pack.read_pack(str(path))
             self.assertEqual(entries, {"0000000000000007": b"abc"})
             self.assertEqual(words, [pack.PACK_SCRATCH_SET])
+            path.write_bytes(head + struct.pack("<QII", 7, 32, 8) + bytes(8))
+            self.assertEqual(list(pack.pack_entries(str(path))), [])
+            self.assertEqual(pack.entries_with_constants(str(path)), {"0000000000000007": False})
             for data in (head[:10], pack.MAGIC + struct.pack("<II", 0xffffffff, 0),
                          head + b"x", head + struct.pack("<QII", 7, 16, 1),
                          head + struct.pack("<QII", 7, 32, 4) + b"abc"):
@@ -27,6 +30,10 @@ class ShaderPackIndexTests(unittest.TestCase):
                     path.write_bytes(data)
                     with self.assertRaises(ValueError):
                         pack.read_pack(str(path))
+                    with self.assertRaises(ValueError):
+                        pack.entries_with_constants(str(path))
+                    with self.assertRaises(SystemExit):
+                        list(pack.pack_entries(str(path)))
                     self.assertIn("cannot be read", pack.fix_plan(str(path), [], []))
 
 
