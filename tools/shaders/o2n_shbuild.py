@@ -379,13 +379,15 @@ def instructions(start, code, top=ANY_INSTRUCTION):
 NEG_ADD = re.compile(rb"[\x1a\x1b\x13][\x5c\x4c\x38]")
 
 
-def neg_add(path):
-    """True if the module at path has an ISCADD with its shifted operand
-    negated or an IADD with both operands negated (IADD.PO), or cannot be
-    read. Before uam 072606bc63f4bb18, integer multiplies by negative
-    constants became these, with wrong results."""
-    m = module_code(path)
+def neg_add_code(m):
+    """Whether a module has an ISCADD with its shifted operand negated or an
+    IADD with both operands negated (IADD.PO). Before uam 072606bc63f4bb18,
+    integer multiplies by negative constants became these, with wrong results."""
     return m is None or any(True for _ in instructions(*m, NEG_ADD))
+
+
+def neg_add(path):
+    return neg_add_code(module_code(path))
 
 
 # The two highest bytes of the branches with a 24-bit offset from the next
@@ -394,11 +396,10 @@ def neg_add(path):
 BRANCH = re.compile(rb"[\x40-\x4f\x60-\x7f\x90-\xbf]\xe2")
 
 
-def branch_to_start(path):
-    """True if a branch of the module at path goes to its first code bundle,
-    or the module cannot be read. Before uam 072606bc63f4bb18, uam left
-    out a block it never queued, and branches to it went there."""
-    m = module_code(path)
+def branch_to_start_code(m):
+    """Whether a branch goes to the first code bundle. Before uam
+    072606bc63f4bb18, uam left out a block it never queued, and branches to
+    it went there."""
     if m is None:
         return True
     start = m[0]
@@ -409,8 +410,12 @@ def branch_to_start(path):
     return False
 
 
-# The module tests a rule may name ({"module": name}).
-MODULE_TESTS = {"neg_add": neg_add, "branch_to_start": branch_to_start}
+def branch_to_start(path):
+    return branch_to_start_code(module_code(path))
+
+
+# Module rules share one decoded section per shader.
+MODULE_TESTS = {"neg_add": neg_add_code, "branch_to_start": branch_to_start_code}
 
 
 class UamChanges:
@@ -503,6 +508,8 @@ class UamChanges:
         if steps is None:
             return False
         text = None
+        module = None
+        module_loaded = False
         for rule in steps:
             for kind, rx in rule:
                 if kind == "glsl":
@@ -513,8 +520,12 @@ class UamChanges:
                 elif kind == "constant_data":
                     if constant_data(dksh):
                         return False
-                elif rx(dksh):
-                    return False
+                elif kind == "module":
+                    if not module_loaded:
+                        module = module_code(dksh)
+                        module_loaded = True
+                    if rx(module):
+                        return False
         return True
 
 
