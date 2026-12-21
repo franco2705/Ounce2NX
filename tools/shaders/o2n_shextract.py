@@ -313,12 +313,13 @@ def sarc_members(d):
     order = {b"\xff\xfe": "<", b"\xfe\xff": ">"}.get(bytes(d[6:8]))
     if order is None:
         return []
-    hl, _, _, doff = struct.unpack_from(order + "HHII", d, 4)
-    if hl + 12 > len(d):
+    hl = struct.unpack_from(order + "H", d, 4)[0]
+    doff = struct.unpack_from(order + "I", d, 0x0c)[0]
+    if hl < 0x14 or hl + 12 > len(d) or d[hl:hl + 4] != b"SFAT":
         return []
     n = struct.unpack_from(order + "H", d, hl + 6)[0]
     names = hl + 12 + 16 * n + 8
-    if not names <= doff <= len(d):
+    if not names <= doff <= len(d) or d[names - 8:names - 4] != b"SFNT":
         return []
     out = []
     for i in range(n):
@@ -327,8 +328,12 @@ def sarc_members(d):
             return []
         if attr >> 24:
             o = names + (attr & 0xFFFFFF) * 4
-            z = d.find(b"\0", o)
-            nm = bytes(d[o:z if z >= 0 else len(d)]).decode("utf-8", "replace")
+            if not names <= o < doff:
+                return []
+            z = d.find(b"\0", o, doff)
+            if z < 0:
+                return []
+            nm = bytes(d[o:z]).decode("utf-8", "replace")
         else:
             nm = "#%d" % i
         out.append((nm, d[doff + a:doff + b]))
