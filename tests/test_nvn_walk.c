@@ -77,8 +77,43 @@ static void test_generated_records(void)
     }
 }
 
+static unsigned returned_spills;
+
+static void return_spill(void *p)
+{
+    assert(p);
+    returned_spills++;
+}
+
+static void test_spill_release(void)
+{
+    static struct {
+        O2nNvnSpill header;
+        uint8_t data[O2N_NVN_SPILL_DATA];
+    } block;
+    uint8_t other[8];
+    O2nNvnCmd cmd = {0};
+    g_o2n_nvn_spill_free = return_spill;
+    g_o2n_nvn_spill_owns = NULL;
+    for (unsigned in_block = 0; in_block < 2; in_block++) {
+        cmd.magic = O2N_NVN_CMD_MAGIC;
+        cmd.spill = &block.header;
+        block.header.owner = &cmd;
+        block.header.next = NULL;
+        cmd.cur = in_block ? block.data + sizeof(block.data) : other;
+        cmd.end = cmd.cur;
+        cmd.piece = cmd.cur;
+        o2n_nvn_cmd_fini(&cmd);
+        assert(cmd.magic == O2N_NVN_CMD_DONE && !cmd.spill);
+        assert(in_block ? !cmd.cur && !cmd.end && !cmd.piece : cmd.cur == other);
+    }
+    assert(returned_spills == 2);
+    g_o2n_nvn_spill_free = NULL;
+}
+
 int main(void)
 {
+    test_spill_release();
     test_generated_records();
     /* Two small records and one larger than several of the windows. */
     _Alignas(8) uint32_t records[] = {1, 16, 11, 12, 2, 8, 3, 40, 21, 22, 23, 24, 25, 26, 27, 28};
