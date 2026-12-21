@@ -57,6 +57,11 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
                     size_t errsz);
 void o2n_romfs_free(O2nRomfsImage *img);
 
+/* Find a file by its relative path. names is indexed by the original
+   O2nRomfsEntry index and must remain valid for the lifetime of img. */
+const O2nRomfsFile *o2n_romfs_find_file(const O2nRomfsImage *img, const char *const *names,
+                                       const char *path);
+
 /* The RomFS name hash, of an entry's name and its parent's entry offset. */
 uint32_t o2n_romfs_hash(uint32_t parent, const char *name, size_t len);
 /* Bucket count of a hash table for n entries. */
@@ -79,6 +84,10 @@ typedef struct {
 /* The first piece of [off, off + len) (len > 0): what it is and how long.
    False if off is at or past the end of the image. Safe on game threads. */
 bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRomfsSpan *s);
+/* The hint and its successor are checked for off. Any index is safe,
+   including one from another image. The normal search handles misses and padding. */
+bool o2n_romfs_span_hint(const O2nRomfsImage *img, uint64_t off, uint64_t len,
+                        uint32_t hint, O2nRomfsSpan *s);
 
 /* Files of 4 GiB or more, which FAT32 cannot store, lie on the card in
    parts: a folder <name>.o2n-parts holding the files 0, 1, ... in order, each
@@ -183,6 +192,25 @@ typedef struct {
     uint32_t entry; /* the file's O2nRomfsEntry index */
     uint64_t offset, length, data;
 } O2nRovl;
+
+/* Conservative filter for files with overlay ranges. Collisions only
+   cause an extra lookup in the sorted range table. */
+#define O2N_ROVL_FILTER_WORDS 128u
+typedef struct {
+    uint64_t words[O2N_ROVL_FILTER_WORDS];
+} O2nRovlFilter;
+
+static inline void o2n_rovl_filter_add(O2nRovlFilter *f, uint32_t entry)
+{
+    uint32_t bit = entry & (O2N_ROVL_FILTER_WORDS * 64u - 1u);
+    f->words[bit >> 6] |= UINT64_C(1) << (bit & 63u);
+}
+
+static inline bool o2n_rovl_filter_maybe(const O2nRovlFilter *f, uint32_t entry)
+{
+    uint32_t bit = entry & (O2N_ROVL_FILTER_WORDS * 64u - 1u);
+    return (f->words[bit >> 6] & (UINT64_C(1) << (bit & 63u))) != 0;
+}
 
 /* FNV-1a 64 of n bytes, continuing from h (start with O2N_FNV64_INIT). */
 #define O2N_FNV64_INIT 0xcbf29ce484222325ull

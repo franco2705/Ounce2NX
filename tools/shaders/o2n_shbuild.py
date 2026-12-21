@@ -138,6 +138,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SHPACK = os.path.join(ROOT, "tools", "host", "o2n_shpack.py")
@@ -923,14 +924,27 @@ def pack_glsl(opts, key):
 def read_glsl(opts, key):
     """The GLSL of key as bytes, or None."""
     p = glsl_gz(opts, key)
-    if os.path.exists(p):
-        with open(p, "rb") as f:
-            return gzip.decompress(f.read())
+    if nonempty(p):
+        try:
+            with open(p, "rb") as f:
+                return gzip.decompress(f.read())
+        except (OSError, EOFError, zlib.error):
+            # A plain source from an older run can still recover this shader.
+            plain = os.path.join(opts.work, "glsl", key + ".glsl")
+            if not nonempty(plain):
+                die("damaged GLSL archive %s; remove it and rerun to translate this shader" % p)
     plain = os.path.join(opts.work, "glsl", key + ".glsl")
     if os.path.exists(plain):
         with open(plain, "rb") as f:
             return f.read()
     return None
+
+
+def has_glsl(opts, key):
+    """Whether a translation left a nonempty source and its metadata."""
+    root = os.path.join(opts.work, "glsl", key)
+    return nonempty(root + ".json") and (nonempty(root + ".glsl.gz") or
+                                        nonempty(root + ".glsl"))
 
 
 def pack_all_glsl(opts, keys):
@@ -1197,13 +1211,18 @@ def image_formats(opts, jobs):
             seen[(p[0], int(p[1]))].add(int(p[2], 16))
     byk = {j["key"]: j for j in jobs}
     changed, notes = {}, []
+    last_key, src = None, None
     for (key, slot), fmts in sorted(seen.items()):
         j = byk.get(key)
-        data = read_glsl(opts, key) if j else None
-        if data is None:
+        # Entries are sorted by key, so decompress each shader at most once
+        # even when several of its image slots were observed.
+        if key != last_key:
+            last_key = key
+            data = read_glsl(opts, key) if j else None
+            src = data.decode(errors="replace") if data is not None else None
+        if src is None:
             continue
         handle = 72 + 2 * slot
-        src = data.decode(errors="replace")
         m = re.search(r"layout \(binding = \d+(?:, (\w+))?\) uniform \w*image\w+ (\w*_i_tcb_%X_\w*);"
                       % handle, src)
         if not m or not re.search(r"image(?:Load|Atomic\w*)\(%s\b" % re.escape(m.group(2)), src):
@@ -1401,7 +1420,10 @@ class Compiler:
         # A result that cannot be read, or a shader file left empty, is
         # compiled again: a machine that stopped before they reached the
         # disk (WSL shutting down) leaves such files.
-        if m.get("glsl") == h and m.get("maxreg", 0) == cap and \
+        # Older records lack a stage. Their shader key includes the original
+        # control section and code, so retain them for compatibility.
+        if m.get("glsl") == h and m.get("stage", job["stage"]) == job["stage"] and \
+                m.get("maxreg", 0) == cap and \
                 "rc" in m and (m["rc"] != 0 or nonempty(dst)):
             same = m.get("uam") == self.uam_hash
             if same or self.changes.keeps(m, data, dst):
@@ -1447,7 +1469,7 @@ class Compiler:
                 err = err + "; without precise: " + err2[:300]
         if rc != 0 and os.path.exists(dst):
             os.unlink(dst)
-        out = {"glsl": h, "uam": self.uam_hash, "rc": rc, "err": err[:2000],
+        out = {"glsl": h, "stage": st, "uam": self.uam_hash, "rc": rc, "err": err[:2000],
                "secs": round(time.time() - t0, 2), "note": note}
         if self.uam_id:
             out["uam_id"] = self.uam_id
@@ -1460,7 +1482,7 @@ class Compiler:
 
 
 def compile_all(opts, comp, todo):
-    """Each distinct GLSL source (and register cap) once, largest first,
+    """Each distinct GLSL source, stage and register cap once, largest first,
     copied to the keys that share it. comp: key -> (rc, err, secs, note)."""
     c = Compiler(opts)
     os.makedirs(os.path.join(opts.work, "tmp"), exist_ok=True)
@@ -1469,8 +1491,12 @@ def compile_all(opts, comp, todo):
     for j in todo:
         data = read_glsl(opts, j["key"])
         size[j["key"]] = len(data)
-        groups[(hashlib.sha1(data).hexdigest(), opts.maxregs.get(j["key"], 0))].append(j)
-    reps = sorted((g[0] for g in groups.values()), key=lambda j: -size[j["key"]])
+        # uam receives the stage separately via -s. Identical text compiled
+        # for different stages can produce different machine code.
+        groups[(hashlib.sha1(data).hexdigest(), j["stage"],
+                opts.maxregs.get(j["key"], 0))].append(j)
+    ordered_groups = sorted(groups.values(), key=lambda g: -size[g[0]["key"]])
+    reps = [g[0] for g in ordered_groups]
     lab = getattr(opts, "label", "")
     print("o2n_shbuild: %s%d shaders, %d distinct GLSL sources (compiled once each; earlier "
           "results with the same source and uam are reused)" % (lab, len(todo), len(reps)),
@@ -1483,9 +1509,21 @@ def compile_all(opts, comp, todo):
     with cf.ThreadPoolExecutor(opts.j) as ex:
         # Saved results first: they take no time, so the time left is
         # judged by the sources uam really compiles.
+        def reuse_group(group):
+            # A previous build may have cached a different member of this
+            # group. Prefer any valid result to starting uam again.
+            for job in group:
+                result = c.reused(job)
+                if result:
+                    return job, result
+            return group[0], None
+
         todo_c = []
-        for j, r in zip(reps, ex.map(c.reused, reps)):
+        for group, (j, r) in zip(ordered_groups, ex.map(reuse_group, ordered_groups)):
             if r:
+                if group[0] is not j:
+                    group.remove(j)
+                    group.insert(0, j)
                 comp[r[0]] = r[1:]
                 done += 1
             else:
@@ -1746,7 +1784,7 @@ def main():
     new_xlate = before.get("xlate") != opts.tools["xlate"]
     new, fails, resumed = translation_plan(
         opts.work, jobs, opts.tools["xlate"], before.get("xlate"), fails,
-        lambda j: not os.path.exists(os.path.join(gd, j["key"] + ".json")) and j["key"] not in fails)
+        lambda j: not has_glsl(opts, j["key"]) and j["key"] not in fails)
     if resumed:
         print("o2n_shbuild: going on with the translation a stopped build began (%d shaders "
               "done)" % resumed, flush=True)

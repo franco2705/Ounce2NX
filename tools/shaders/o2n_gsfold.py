@@ -27,6 +27,7 @@ know) gives no recipe, and the real geometry stage stays.
 
 import gzip
 import json
+import math
 import os
 import re
 import struct
@@ -130,11 +131,17 @@ def tokens(text):
 def number(tok):
     """A literal: its value and type."""
     t = tok.lower()
-    if t.startswith("0x"):
-        return const(int(t.rstrip("u"), 16)), "uint" if t.endswith("u") else "int"
-    if "." in t or "e" in t:
-        return const(struct.unpack("<I", struct.pack("<f", float(t.rstrip("f"))))[0]), "float"
-    return const(int(t.rstrip("u"))), "uint" if t.endswith("u") else "int"
+    try:
+        if t.startswith("0x"):
+            return const(int(t.rstrip("u"), 16)), "uint" if t.endswith("u") else "int"
+        if "." in t or "e" in t:
+            value = float(t.rstrip("f"))
+            if not math.isfinite(value):
+                raise ValueError("non-finite float")
+            return const(struct.unpack("<I", struct.pack("<f", value))[0]), "float"
+        return const(int(t.rstrip("u"))), "uint" if t.endswith("u") else "int"
+    except (ValueError, OverflowError, struct.error) as e:
+        raise NoRecipe("literal outside the supported range") from e
 
 
 BUFFER = re.compile(r"gp_c([0-9]+)$")

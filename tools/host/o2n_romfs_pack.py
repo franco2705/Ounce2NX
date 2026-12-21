@@ -46,9 +46,16 @@ def tree(src, skip=()):
     """The files and empty folders of src in the runtime's order: [(path
     relative to src, size, date in ns, is a folder)]; files named in skip
     left out (a folder with nothing else counts as empty)."""
+    def walk_error(exc):
+        raise Error("cannot read %s: %s" % (exc.filename or src, exc)) from exc
+
     out = []
-    for dirpath, dirs, names in os.walk(src):
+    for dirpath, dirs, names in os.walk(src, onerror=walk_error):
         dirs.sort()
+        for name in dirs:
+            path = os.path.join(dirpath, name)
+            if os.path.islink(path):
+                raise Error("directory link would be omitted from the pack: %s" % path)
         names = [n for n in names if n not in skip]
         rel_dir = os.path.relpath(dirpath, src).replace(os.sep, "/")
         if not dirs and not names and rel_dir != ".":
@@ -106,15 +113,22 @@ def index_bytes(entries, offs, total, sizes):
     return bytes(out)
 
 
-def up_to_date(out, entries, sizes):
+def up_to_date(out, entries, offs, total, sizes):
     try:
         with open(os.path.join(out, RECORD)) as f:
             rec = json.load(f)
     except (OSError, ValueError):
         return False
-    if rec.get("tree") != digest(entries) or rec.get("parts") != sizes:
+    if not isinstance(rec, dict) or rec.get("tree") != digest(entries) or rec.get("parts") != sizes:
         return False
-    if not os.path.isfile(os.path.join(out, INDEX)):
+    # A present index may still be truncated or contain stale entries.
+    # Compare against the expected index before reusing the data parts.
+    expected = index_bytes(entries, offs, total, sizes)
+    try:
+        with open(os.path.join(out, INDEX), "rb") as f:
+            if f.read(len(expected) + 1) != expected:
+                return False
+    except OSError:
         return False
     return all(os.path.getsize(os.path.join(out, str(k))) == s if os.path.isfile(
         os.path.join(out, str(k))) else False for k, s in enumerate(sizes))
@@ -126,9 +140,19 @@ def build(src, out, log=print, skip=()):
     was written)."""
     if not os.path.isdir(src):
         raise Error("%s is not a folder" % src)
+    # Writing into the input tree would make the output part of the next
+    # scan, and removing an old index could destroy an input file.
+    source = os.path.realpath(src)
+    destination = os.path.realpath(out)
+    try:
+        inside = os.path.commonpath((source, destination)) == source
+    except ValueError:  # Different Windows drives.
+        inside = False
+    if inside:
+        raise Error("the output folder must be outside the source folder")
     entries = tree(src, skip)
     offs, total, sizes = layout(entries)
-    if up_to_date(out, entries, sizes):
+    if up_to_date(out, entries, offs, total, sizes):
         return sizes, False
     os.makedirs(out, exist_ok=True)
     # The index goes first, so no stale index stays beside new parts.
@@ -203,9 +227,15 @@ def read_index(path):
         if at + 20 > len(d):
             raise Error("%s: entry %d is cut short" % (path, i))
         off, size, flags, n = struct.unpack_from("<QQHH", d, at)
-        rel = d[at + 20:at + 20 + n].decode("utf-8")
+        if n >= PATH_MAX or n > len(d) - at - 20:
+            raise Error("%s: entry %d has a bad path length" % (path, i))
+        try:
+            rel = d[at + 20:at + 20 + n].decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise Error("%s: entry %d has an invalid UTF-8 path" % (path, i)) from e
         is_dir = bool(flags & DIR_FLAG)
-        if (flags & ~DIR_FLAG or not rel or len(rel.encode("utf-8")) != n or
+        if (flags & ~DIR_FLAG or "\0" in rel or
+                any(part in ("", ".", "..") for part in rel.split("/")) or
                 (is_dir and (off or size)) or (not is_dir and off + size > total)):
             raise Error("%s: entry %d is damaged" % (path, i))
         out.append((rel, off, size, is_dir))

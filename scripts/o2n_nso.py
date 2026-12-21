@@ -10,40 +10,49 @@ def lz4_block(src, size):
     """An LZ4 block, decompressed (the NSO's segments; stdlib only)."""
     dst = bytearray()
     i, n = 0, len(src)
+    if size < 0:
+        raise ValueError("negative LZ4 output size")
+
+    def extended_length(length):
+        nonlocal i
+        if length == 15:
+            while True:
+                if i >= n:
+                    raise ValueError("truncated LZ4 length")
+                b = src[i]
+                i += 1
+                length += b
+                if b != 255:
+                    break
+        return length
+
     while i < n:
         tok = src[i]
         i += 1
-        lit = tok >> 4
-        if lit == 15:
-            while True:
-                b = src[i]
-                i += 1
-                lit += b
-                if b != 255:
-                    break
+        lit = extended_length(tok >> 4)
+        if lit > n - i or lit > size - len(dst):
+            raise ValueError("invalid LZ4 literals")
         dst += src[i:i + lit]
         i += lit
         if i >= n:
             break
+        if n - i < 2:
+            raise ValueError("truncated LZ4 offset")
         off = src[i] | src[i + 1] << 8
         i += 2
-        ml = tok & 15
-        if ml == 15:
-            while True:
-                b = src[i]
-                i += 1
-                ml += b
-                if b != 255:
-                    break
-        ml += 4
+        ml = extended_length(tok & 15) + 4
         start = len(dst) - off
-        if off <= 0 or start < 0:
+        if off <= 0 or start < 0 or ml > size - len(dst):
             raise ValueError("bad LZ4 offset")
         if off >= ml:
             dst += dst[start:start + ml]
         else:
-            for k in range(ml):
-                dst.append(dst[start + k])
+            # An overlapping LZ4 match repeats the preceding offset bytes.
+            # Copy in bulk to avoid a Python iteration per output byte.
+            pattern = dst[start:]
+            repeats, tail = divmod(ml, off)
+            dst += pattern * repeats
+            dst += pattern[:tail]
     if len(dst) != size:
         raise ValueError("LZ4 block of the wrong size")
     return bytes(dst)
@@ -61,7 +70,11 @@ def nso_segments(path):
         off = int.from_bytes(d[0x10 + 0x10 * s:0x14 + 0x10 * s], "little")
         size = int.from_bytes(d[0x18 + 0x10 * s:0x1c + 0x10 * s], "little")
         csize = int.from_bytes(d[0x60 + 4 * s:0x64 + 4 * s], "little")
+        if off > len(d) or csize > len(d) - off:
+            raise ValueError("truncated NSO segment")
         seg = d[off:off + csize]
+        if not flags & (1 << s) and len(seg) != size:
+            raise ValueError("invalid uncompressed NSO segment size")
         out += lz4_block(seg, size) if flags & (1 << s) else seg
     return out
 

@@ -89,11 +89,11 @@ def perf_profile_value(v):
 def movie_problem(k, v):
     """Why v is not a value of movie_size or movie_fps, or None."""
     if k == "movie_size":
-        m = re.fullmatch(r"(\d+)x(\d+)", v)
+        m = re.fullmatch(r"([0-9]{1,4})x([0-9]{1,4})", v)
         if not m or not all(16 <= int(x) <= mx for x, mx in zip(m.groups(), MOVIE_MAX)):
             return "movie_size must be WIDTHxHEIGHT, at most %dx%d, such as 960x540" % MOVIE_MAX
     elif k == "movie_fps":
-        if v != "original" and not (v.isdigit() and 1 <= int(v) <= 240):
+        if v != "original" and not (re.fullmatch(r"[0-9]{1,3}", v) and 1 <= int(v) <= 240):
             return "movie_fps must be a frame rate (such as 30) or original"
     return None
 
@@ -119,8 +119,15 @@ def versions(path):
         names = os.listdir(vdir) if vdir else []
     except OSError:
         return []
+    # version_dir reconstructs paths from integers. Ignore noncanonical names
+    # such as 001, which would otherwise point to a different directory.
     return sorted(int(n) for n in names
-                  if n.isdigit() and os.path.isdir(os.path.join(vdir, n)))
+                  if version_number(n) and os.path.isdir(os.path.join(vdir, n)))
+
+
+def version_number(text):
+    """Whether text is a canonical decimal version usable as a folder name."""
+    return re.fullmatch(r"0|[1-9][0-9]{0,9}", text) is not None
 
 
 def version_dir(path, version=None):
@@ -154,12 +161,12 @@ def local_exefs(path):
     """The exefs path local.ini names, or ""."""
     folder = profile_folder(path)
     try:
-        with open(os.path.join(folder, LOCAL_NAME)) as f:
+        with open(os.path.join(folder, LOCAL_NAME), encoding="utf-8-sig") as f:
             for line in f:
                 k, _, v = line.partition("=")
                 if k.strip() == "exefs":
                     return v.split(" #", 1)[0].strip()
-    except (OSError, TypeError):
+    except (OSError, TypeError, UnicodeError):
         pass
     return ""
 
@@ -173,7 +180,7 @@ def dump_version(exefs):
         return None
     if os.path.basename(up) == "base":
         return 0
-    if os.path.basename(up).isdigit() and os.path.basename(os.path.dirname(up)) == "updates":
+    if version_number(os.path.basename(up)) and os.path.basename(os.path.dirname(up)) == "updates":
         return int(os.path.basename(up))
     return None
 
@@ -193,7 +200,7 @@ def chosen_version(path):
         return None
     folder, _, v = os.environ.get(PIN_ENV, "").rpartition(":")
     if folder and folder == os.path.basename(os.path.normpath(profile_folder(path))) and \
-            v.isdigit() and int(v) in vs:
+            version_number(v) and int(v) in vs:
         return int(v)
     return local_version(path)
 
@@ -221,10 +228,14 @@ def matching_version(path, exefs):
     v = dump_version(exefs)
     if v in vs:
         return v
+    # The same dump is compared with several versions. Read each module
+    # header (and the NRR list) at most once during this search.
+    cache = {}
     for v in reversed(vs):
-        ids = [m for m, _ in module_ids(path, v) if not m.startswith("nro")]
-        if ids and dump_mismatch(path, exefs, v) is None and \
-                any(nso_module_id(os.path.join(exefs, m)) is not None for m in ids):
+        modules = module_ids(path, v)
+        ids = [m for m, _ in modules if not m.startswith("nro")]
+        if ids and _module_mismatch(modules, exefs, cache) is None and \
+                any(cache[m] is not None for m in ids):
             return v
     return None
 
@@ -270,9 +281,9 @@ def lines(path, version=None):
             if not os.path.exists(fpath):
                 continue  # a version may have no keys of its own
         try:
-            with open(fpath) as f:
+            with open(fpath, encoding="utf-8-sig") as f:
                 text = f.read().splitlines()
-        except OSError as e:
+        except (OSError, UnicodeError) as e:
             raise ProfileError("cannot read profile %s (%s)" % (fpath, e))
         for n, line in enumerate(text, 1):
             line = line.strip()
@@ -324,7 +335,7 @@ def lines(path, version=None):
 
 def local_from_template(exefs):
     """local.ini's text: the template with its exefs line filled in."""
-    with open(TEMPLATE) as f:
+    with open(TEMPLATE, encoding="utf-8-sig") as f:
         lines = f.read().splitlines(keepends=True)
     hits = [i for i, l in enumerate(lines) if l.startswith("# exefs = ")]
     if len(hits) != 1:
@@ -512,23 +523,30 @@ def nrr_hashes(romfs):
     return out if found else None
 
 
+def _module_mismatch(modules, exefs, cache):
+    """Compare module IDs, caching reads for this ExeFS directory."""
+    for mod, want in modules:
+        if mod.startswith("nro"):
+            if None not in cache:
+                romfs = os.path.join(os.path.dirname(os.path.normpath(exefs)), "romfs")
+                cache[None] = nrr_hashes(romfs)
+            listed = cache[None]
+            if listed is not None and want not in listed:
+                return mod
+        else:
+            if mod not in cache:
+                cache[mod] = nso_module_id(os.path.join(exefs, mod))
+            have = cache[mod]
+            if have is not None and have[:len(want) // 2].hex() != want:
+                return mod
+    return None
+
+
 def dump_mismatch(path, exefs, version=None):
     """The first module of the profile's module_id lines (of `version`, for a
     profile of several versions) that this dump holds in another build, or
     None."""
-    romfs = os.path.join(os.path.dirname(os.path.normpath(exefs)), "romfs")
-    listed = False  # read once
-    for mod, want in module_ids(path, version):
-        if mod.startswith("nro"):
-            if listed is False:
-                listed = nrr_hashes(romfs)
-            if listed is not None and want not in listed:
-                return mod
-        else:
-            have = nso_module_id(os.path.join(exefs, mod))
-            if have is not None and have[:len(want) // 2].hex() != want:
-                return mod
-    return None
+    return _module_mismatch(module_ids(path, version), exefs, {})
 
 
 def wrong_update(version):

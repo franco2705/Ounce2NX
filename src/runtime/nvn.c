@@ -41,6 +41,7 @@
 #include "o2n/pgate.h"
 #include "o2n/rpace.h"
 #include "o2n/util.h"
+#include "o2n/ctl_hash.h"
 
 NvnState g_nvn;
 NvnCensus g_nvn_census[NVN_CENSUS_POOLS];
@@ -724,7 +725,7 @@ static uint64_t slot_range_addr(uint32_t slot, int64_t off, uint64_t size, bool 
     uint64_t w0 = (uint64_t)off >> NVN_RANGE_SHIFT;
     if (win && w0 < h->nwin) {
         NvnRange *e = __atomic_load_n(&win[w0], __ATOMIC_ACQUIRE);
-        if (e && e->lo <= (uint64_t)off && (uint64_t)off + size <= e->hi) {
+        if (e && e->lo <= (uint64_t)off && o2n_range_fits((uint64_t)off, size, e->hi)) {
             return e->gpu + ((uint64_t)off - e->lo);
         }
     }
@@ -755,7 +756,7 @@ static uint64_t slot_data_addr(uint32_t slot, int64_t off, uint64_t size, bool s
     uint64_t w0 = (uint64_t)off >> NVN_RANGE_SHIFT;
     if (win && w0 < h->nwin) {
         NvnRange *e = __atomic_load_n(&win[w0], __ATOMIC_ACQUIRE);
-        if (e && e->lo <= (uint64_t)off && (uint64_t)off + size <= e->hi) {
+        if (e && e->lo <= (uint64_t)off && o2n_range_fits((uint64_t)off, size, e->hi)) {
             return e->gpu + ((uint64_t)off - e->lo);
         }
     }
@@ -1029,7 +1030,7 @@ const uint8_t *o2n_nvn_gpu_to_cpu(uint64_t gpu, uint64_t size)
          i < ptop; i++) {
         NvnPoolHost *h = &g_nvn.pools[i];
         if (h->used && h->cpu && __atomic_load_n(&h->state, __ATOMIC_ACQUIRE) == 1 &&
-            gpu >= h->gpu && gpu - h->gpu + size <= h->size) {
+            gpu >= h->gpu && o2n_range_fits(gpu - h->gpu, size, h->size)) {
             return h->cpu + (gpu - h->gpu);
         }
     }
@@ -2227,9 +2228,11 @@ static void pend_pack(void)
             break;
         }
         NoCpuPend *e = &g_pend[best];
-        for (uint32_t j = 0; j < e->nwords; j++) {
-            g_pend_bits[w + j] = g_pend_bits[e->word0 + j];
-            __asm__ volatile("" ::: "memory"); /* no memmove call (game threads) */
+        if (w != e->word0) {
+            for (uint32_t j = 0; j < e->nwords; j++) {
+                g_pend_bits[w + j] = g_pend_bits[e->word0 + j];
+                __asm__ volatile("" ::: "memory"); /* no memmove call (game threads) */
+            }
         }
         e->word0 = w;
         w += e->nwords;
@@ -2242,13 +2245,16 @@ static void pend_pack(void)
 static uint32_t pend_add(uint8_t *base, uint64_t off, uint64_t size, uint32_t pool_slot,
                          uint32_t serial)
 {
+    if (g_pend_n == NOCPU_PEND_MAX) {
+        return 0;
+    }
     uintptr_t b = (uintptr_t)base;
     uint32_t npages = (uint32_t)(((b + size - 1) >> 12) - (b >> 12) + 1);
     uint32_t nwords = (npages + 63) / 64;
     if (nwords > NOCPU_PEND_WORDS - g_pend_words) {
         pend_pack();
     }
-    if (g_pend_n == NOCPU_PEND_MAX || nwords > NOCPU_PEND_WORDS - g_pend_words) {
+    if (nwords > NOCPU_PEND_WORDS - g_pend_words) {
         return 0;
     }
     uint32_t id = ++g_pend_ids ? g_pend_ids : ++g_pend_ids;
@@ -5134,19 +5140,46 @@ static ShaderCacheEnt g_shader_cache[1u << SHADER_CACHE_BITS];
 static O2nSpin g_shader_cache_lock = O2N_SPIN_INIT;
 static uint32_t g_shader_cache_used, g_shader_cache_full;
 
+/* Secondary index for code returned under a different GPU address. Entries
+   and links are protected by g_shader_cache_lock. Zero denotes no link. */
+#define SHADER_CPU_BUCKETS 4096u
+static uint32_t g_shader_cpu_head[SHADER_CPU_BUCKETS];
+static uint32_t g_shader_cpu_next[1u << SHADER_CACHE_BITS];
+
+static uint32_t shader_cpu_bucket(uint64_t cpu)
+{
+    return (uint32_t)((cpu >> 4) ^ (cpu >> 19)) & (SHADER_CPU_BUCKETS - 1);
+}
+
+/* Change an entry's CPU address while holding the cache lock. */
+static void shader_cpu_set(uint32_t i, uint64_t cpu)
+{
+    ShaderCacheEnt *e = &g_shader_cache[i];
+    if (e->cpu == cpu) {
+        return;
+    }
+    if (e->cpu) {
+        uint32_t *link = &g_shader_cpu_head[shader_cpu_bucket(e->cpu)];
+        while (*link && *link != i + 1) {
+            link = &g_shader_cpu_next[*link - 1];
+        }
+        if (*link) {
+            *link = g_shader_cpu_next[i];
+        }
+    }
+    e->cpu = cpu;
+    g_shader_cpu_next[i] = 0;
+    if (cpu) {
+        uint32_t *head = &g_shader_cpu_head[shader_cpu_bucket(cpu)];
+        g_shader_cpu_next[i] = *head;
+        *head = i + 1;
+    }
+}
+
 void o2n_nvn_shader_cache_stats(uint32_t *used, uint32_t *full)
 {
     *used = __atomic_load_n(&g_shader_cache_used, __ATOMIC_RELAXED);
     *full = __atomic_load_n(&g_shader_cache_full, __ATOMIC_RELAXED);
-}
-
-static uint64_t fnv1a(const uint8_t *p, size_t n)
-{
-    uint64_t h = 0xcbf29ce484222325ull;
-    for (size_t i = 0; i < n; i++) {
-        h = (h ^ p[i]) * 0x100000001b3ull;
-    }
-    return h;
 }
 
 /* Looks (data, ncode, head) up; inserts key (and cpu, same) if insert and it
@@ -5168,7 +5201,7 @@ static bool shader_cache(uint64_t data, uint32_t ncode, uint64_t head, uint64_t 
             } else if (insert) {
                 e->used = 1;
                 e->key = *key;
-                e->cpu = cpu;
+                shader_cpu_set(i, cpu);
                 e->same = same;
             } else {
                 *key = e->key;
@@ -5184,17 +5217,17 @@ static bool shader_cache(uint64_t data, uint32_t ncode, uint64_t head, uint64_t 
                 e->ncode = ncode;
                 e->head = head;
                 e->key = *key;
-                e->cpu = cpu;
+                shader_cpu_set(i, cpu);
                 e->same = same;
                 e->used = insert == 2 ? 2 : 1;
-                g_shader_cache_used++;
+                __atomic_fetch_add(&g_shader_cache_used, 1, __ATOMIC_RELAXED);
                 done = true;
             }
             break;
         }
     }
     if (insert && !done) {
-        g_shader_cache_full++;
+        __atomic_fetch_add(&g_shader_cache_full, 1, __ATOMIC_RELAXED);
     }
     o2n_spin_unlock(&g_shader_cache_lock);
     return done;
@@ -5205,19 +5238,24 @@ static bool shader_cache(uint64_t data, uint32_t ncode, uint64_t head, uint64_t 
    archive's variants of one shader share its code, their control sections
    differing only in bytes 0x20..0x2f (an ID). Nothing wrote the code since, so
    it is that entry's code: same compares the control without the ID. Scans the
-   table, which happens only then. */
+   CPU index, which is used only then. */
 static bool shader_cache_by_cpu(uint64_t cpu, uint32_t ncode, uint64_t same, uint64_t *key)
 {
-    bool found = false;
+    uint32_t best = UINT32_MAX;
     o2n_spin_lock(&g_shader_cache_lock);
-    for (uint32_t i = 0; i < (1u << SHADER_CACHE_BITS) && !found; i++) {
-        const ShaderCacheEnt *e = &g_shader_cache[i];
-        if (e->used && e->cpu == cpu && e->ncode == ncode && e->same == same) {
-            *key = e->key;
-            found = true;
+    if (cpu) {
+        for (uint32_t link = g_shader_cpu_head[shader_cpu_bucket(cpu)]; link;
+             link = g_shader_cpu_next[link - 1]) {
+            uint32_t i = link - 1;
+            const ShaderCacheEnt *e = &g_shader_cache[i];
+            if (e->used && e->cpu == cpu && e->ncode == ncode && e->same == same && i < best) {
+                best = i;
+                *key = e->key;
+            }
         }
     }
     o2n_spin_unlock(&g_shader_cache_lock);
+    bool found = best != UINT32_MAX;
     return found;
 }
 
@@ -5237,18 +5275,13 @@ static uint64_t key_of(const uint8_t *head, const uint8_t *code, uint32_t ncode)
     return k;
 }
 
-/* The key cache's two hashes of a control section: of its first 0x48 bytes
-   (0x30..0x33 as zero, *head the bytes hashed) and of them without the
-   variant ID (0x20..0x2f). */
-static void ctl_hashes(const uint8_t *ctl, uint8_t head[0x48], uint64_t *hh, uint64_t *same)
+/* Normalize the control section and hash its first 0x48 bytes for the
+   primary cache. The variant-independent hash is needed only on a miss. */
+static void ctl_head_hash(const uint8_t *ctl, uint8_t head[0x48], uint64_t *hh)
 {
-    uint8_t idless[0x48];
     o2n_memcpy(head, ctl, 0x48);
     o2n_memset(head + 0x30, 0, 4);
-    o2n_memcpy(idless, head, sizeof(idless));
-    o2n_memset(idless + 0x20, 0, 0x10);
-    *hh = fnv1a(head, 0x48);
-    *same = fnv1a(idless, sizeof(idless));
+    *hh = o2n_ctl_hash(head);
 }
 
 static uint64_t rd64(const uint8_t *p)
@@ -5404,10 +5437,13 @@ static void code_pool_prekey(uint64_t cpu, const uint8_t *ctl)
                 uint64_t ca = raw - lo < h->size ? raw : co != ~0ull ? fa + co : 0;
                 uint32_t ncode = rd32(f + sc + 0x18);
                 bool in_file = ca && bn_in(ca - fa, ncode, fsz);
-                const uint8_t *sctl = f + pctl;
                 if (!bn_in(pctl, 0x48, fsz) || !ncode || !ca ||
-                    !(in_file || bn_in(ca - lo, ncode, h->size)) ||
-                    rd32(sctl) != 0x98761234u || rd32(sctl + 4) != 0xc9 ||
+                    !(in_file || bn_in(ca - lo, ncode, h->size))) {
+                    skipped += pass;
+                    continue;
+                }
+                const uint8_t *sctl = f + pctl;
+                if (rd32(sctl) != 0x98761234u || rd32(sctl + 4) != 0xc9 ||
                     rd32(sctl + 0x44) != ncode) {
                     skipped += pass;
                     continue;
@@ -5428,10 +5464,11 @@ static void code_pool_prekey(uint64_t cpu, const uint8_t *ctl)
                 }
                 uint8_t head[0x48];
                 uint64_t hh, same, k, data = h->gpu + (scpu - lo);
-                ctl_hashes(sctl, head, &hh, &same);
+                ctl_head_hash(sctl, head, &hh);
                 if (shader_cache(data, ncode, hh, &k, 0, 0, 0, NULL)) {
                     continue; /* keyed already (by the game, or another stage record) */
                 }
+                same = o2n_ctl_idless(head);
                 if (o2n_nvn_code_gone(scpu, ncode)) {
                     /* A variant of a shader keyed and given back (shader_key). */
                     if (!shader_cache_by_cpu(scpu, ncode, same, &k)) {
@@ -5522,7 +5559,7 @@ static bool shader_key(const NvnShaderData *sd, uint64_t *key, uint64_t *c1, uin
     }
     uint8_t head[0x48];
     uint64_t hh, same;
-    ctl_hashes(ctl, head, &hh, &same);
+    ctl_head_hash(ctl, head, &hh);
     bool pre = false;
     if (shader_cache(sd->data, ncode, hh, key, 0, 0, 0, &pre)) {
         if (pre) {
@@ -5534,6 +5571,7 @@ static bool shader_key(const NvnShaderData *sd, uint64_t *key, uint64_t *c1, uin
         }
         return true;
     }
+    same = o2n_ctl_idless(head);
     uint64_t cpu = (uint64_t)(uintptr_t)code;
     if (o2n_nvn_code_gone(cpu, ncode)) {
         /* Keyed before and given back since (shader_seen), now under another
@@ -10264,11 +10302,28 @@ uint32_t o2n_nvn_movie_signal(void *p)
     return rpc(&c);
 }
 
+#include "nvn_entry_order.h"
+
+_Static_assert(sizeof(g_entry_order) / sizeof(g_entry_order[0]) ==
+               sizeof(g_entries) / sizeof(g_entries[0]), "stale NVN entry index");
+
 void *o2n_nvn_lookup(const char *name)
 {
-    for (unsigned i = 0; i < sizeof(g_entries) / sizeof(g_entries[0]); i++) {
-        if (o2n_strcmp(g_entries[i].name, name) == 0) {
-            return g_entries[i].fn;
+    if (!name) {
+        return NULL;
+    }
+    size_t lo = 0, hi = sizeof(g_entry_order) / sizeof(g_entry_order[0]);
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        const Entry *entry = &g_entries[g_entry_order[mid]];
+        int cmp = o2n_strcmp(entry->name, name);
+        if (!cmp) {
+            return entry->fn;
+        }
+        if (cmp < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
     return o2n_nvn_state_lookup(name);

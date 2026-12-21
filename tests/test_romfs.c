@@ -1,0 +1,141 @@
+/* Host-only coverage of the native RomFS builder and span lookup. */
+#include "o2n/romfs.h"
+
+#include <assert.h>
+#include <string.h>
+
+static void test_overlay_lookup(void)
+{
+    O2nRovlFilter filter = {0};
+    for (uint32_t i = 0; i < 256; i++) {
+        assert(!o2n_rovl_filter_maybe(&filter, i));
+        o2n_rovl_filter_add(&filter, i);
+    }
+    for (uint32_t i = 0; i < 256; i++) {
+        assert(o2n_rovl_filter_maybe(&filter, i));
+        assert(o2n_rovl_filter_maybe(&filter, i + O2N_ROVL_FILTER_WORDS * 64u));
+    }
+    assert(!o2n_rovl_filter_maybe(&filter, 256));
+    O2nRovl ranges[100];
+    for (unsigned i = 0; i < 100; i++) {
+        ranges[i] = (O2nRovl){i / 4, (i % 4) * 20, 7, (uint64_t)i * 100};
+    }
+    for (uint32_t entry = 0; entry < 28; entry++) {
+        for (uint64_t off = 0; off < 90; off++) {
+            for (uint64_t len = 1; len <= 30; len += 7) {
+                uint64_t expected_len = len, expected_pack = UINT64_MAX, pack;
+                uint32_t expected_index = UINT32_MAX, index;
+                for (uint32_t i = 0; i < 100; i++) {
+                    const O2nRovl *r = &ranges[i];
+                    if (r->entry != entry || r->offset + r->length <= off) continue;
+                    if (r->offset >= off + len) break;
+                    if (r->offset > off) {
+                        expected_len = r->offset - off;
+                    } else {
+                        uint64_t in = off - r->offset;
+                        expected_pack = r->data + in;
+                        expected_index = i;
+                        if (r->length - in < len) expected_len = r->length - in;
+                    }
+                    break;
+                }
+                assert(o2n_rovl_piece(ranges, 100, entry, off, len, &pack, &index) == expected_len);
+                assert(pack == expected_pack && index == expected_index);
+            }
+        }
+    }
+}
+
+int main(void)
+{
+    test_overlay_lookup();
+    O2nRomfsImage img;
+    O2nRomfsSpan span;
+    char error[128];
+    O2nRomfsEntry entries[] = {
+        {"folder/a", 3, false}, {"folder/b", 2, false}, {"empty", 0, true}
+    };
+    assert(o2n_romfs_build(entries, 3, &img, error, sizeof(error)) == 0);
+    assert(img.file_count == 2 && img.dir_count == 3);
+    const char *names[] = {"folder/a", "folder/b", "empty"};
+    const O2nRomfsFile *found = o2n_romfs_find_file(&img, names, "folder/b");
+    assert(found && found->entry == 1 && found->size == 2);
+    assert(o2n_romfs_find_file(&img, names, "folder/a")->entry == 0);
+    assert(!o2n_romfs_find_file(&img, names, "empty"));
+    assert(!o2n_romfs_find_file(&img, names, "folder/c"));
+    assert(!o2n_romfs_find_file(&img, names, NULL));
+    assert(o2n_romfs_span(&img, O2N_ROMFS_PARTITION, 100, &span));
+    assert(span.kind == O2N_ROMFS_SPAN_FILE && span.len == 3);
+    assert(o2n_romfs_span(&img, O2N_ROMFS_PARTITION + 3, 100, &span));
+    assert(span.kind == O2N_ROMFS_SPAN_ZERO && span.len == 13);
+    assert(!o2n_romfs_span(&img, img.size, 1, &span));
+    for (uint64_t off = 0; off <= img.size; off++) {
+        O2nRomfsSpan reference;
+        bool valid = o2n_romfs_span(&img, off, 17, &reference);
+        for (uint32_t hint = 0; hint < 4; hint++) {
+            bool found_hint = o2n_romfs_span_hint(&img, off, 17, hint, &span);
+            assert(found_hint == valid);
+            if (valid) {
+                assert(span.kind == reference.kind && span.len == reference.len);
+                assert(span.mem == reference.mem && span.file == reference.file);
+                assert(span.file_off == reference.file_off);
+            }
+        }
+    }
+    o2n_romfs_free(&img);
+
+    /* Shared prefixes, explicit directories and input order must produce
+       the same filesystem metadata. */
+    O2nRomfsEntry sorted[] = {
+        {"a", 0, true}, {"a!", 1, false}, {"a/b", 0, true},
+        {"a/b/c", 3, false}, {"a/b/d", 4, false}, {"a/z", 2, false}
+    };
+    O2nRomfsEntry reversed[6];
+    for (unsigned i = 0; i < 6; i++) reversed[i] = sorted[5 - i];
+    O2nRomfsImage other;
+    assert(o2n_romfs_build(sorted, 6, &img, error, sizeof(error)) == 0);
+    assert(o2n_romfs_build(reversed, 6, &other, error, sizeof(error)) == 0);
+    assert(img.dir_count == other.dir_count && img.file_count == other.file_count);
+    assert(img.meta_size == other.meta_size);
+    assert(memcmp(img.header, other.header, sizeof(img.header)) == 0);
+    assert(memcmp(img.meta, other.meta, img.meta_size) == 0);
+    o2n_romfs_free(&img);
+    o2n_romfs_free(&other);
+
+    O2nRomfsEntry conflict[] = {{"a/b", 1, false}, {"a", 2, false}};
+    assert(o2n_romfs_build(conflict, 2, &img, error, sizeof(error)) < 0);
+
+    O2nRovl ranges[] = {
+        {1, 10, 5, 100}, {1, 20, 10, 200}, {3, 0, 4, 300}
+    };
+    uint64_t pack;
+    uint32_t index;
+    assert(o2n_rovl_piece(ranges, 3, 0, 0, 20, &pack, &index) == 20);
+    assert(pack == UINT64_MAX && index == UINT32_MAX);
+    assert(o2n_rovl_piece(ranges, 3, 1, 8, 10, &pack, &index) == 2);
+    assert(pack == UINT64_MAX);
+    assert(o2n_rovl_piece(ranges, 3, 1, 12, 10, &pack, &index) == 3);
+    assert(pack == 102 && index == 0);
+    assert(o2n_rovl_piece(ranges, 3, 1, 15, 3, &pack, &index) == 3);
+    assert(pack == UINT64_MAX);
+    assert(o2n_rovl_piece(ranges, 3, 1, 20, 50, &pack, &index) == 10);
+    assert(pack == 200 && index == 1);
+    assert(o2n_rovl_piece(ranges, 3, 1, 30, UINT64_MAX, &pack, &index) == UINT64_MAX);
+    assert(pack == UINT64_MAX);
+    assert(o2n_rovl_piece(ranges, 3, 3, 3, 10, &pack, &index) == 1);
+    assert(pack == 303 && index == 2);
+
+    const char *bad[] = {"", "/a", "a/", "a//b", ".", "..", "a/../b", "a/./b", NULL};
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        O2nRomfsEntry entry = {bad[i], 1, false};
+        assert(o2n_romfs_build(&entry, 1, &img, error, sizeof(error)) < 0);
+        assert(error[0]);
+    }
+    O2nRomfsEntry duplicate[] = {{"a", 1, false}, {"a", 2, false}};
+    assert(o2n_romfs_build(duplicate, 2, &img, error, sizeof(error)) < 0);
+    assert(error[0]);
+    assert(o2n_romfs_build(duplicate, 2, &img, NULL, 0) < 0);
+    O2nRomfsEntry huge[] = {{"a", UINT64_MAX, false}, {"b", 1, false}};
+    assert(o2n_romfs_build(huge, 1, &img, error, sizeof(error)) < 0);
+    assert(o2n_romfs_build(huge, 2, &img, error, sizeof(error)) < 0);
+}

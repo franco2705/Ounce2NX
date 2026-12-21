@@ -207,7 +207,7 @@ typedef struct {
     uint32_t records;
     uint32_t pieces;
     uint32_t links;
-    int bad;            /* 0, or why the walk stopped: 1 bad entry, 2 bad record, 3 too long */
+    int bad;            /* 0, or why the walk stopped: 1 bad entry, 2 bad record, 3 cyclic or too long */
     uint64_t bad_at;    /* address of the bad entry or record */
 } O2nNvnWalk;
 
@@ -254,6 +254,11 @@ o2n_nvn_cmd_walk_inline(uint64_t handle, O2nNvnRecFn fn, void *ctx, O2nNvnWalk *
         const uint8_t *addr = (const uint8_t *)(uintptr_t)((v & O2N_NVN_CTL_ADDR_MASK) << 3);
         if (kind == O2N_NVN_CTL_LINK) {
             w.links++;
+            if (addr == (const uint8_t *)e) {
+                w.bad = 3;
+                w.bad_at = (uint64_t)(uintptr_t)e;
+                break;
+            }
             e = (const uint64_t *)addr;
             continue;
         }
@@ -267,9 +272,8 @@ o2n_nvn_cmd_walk_inline(uint64_t handle, O2nNvnRecFn fn, void *ctx, O2nNvnWalk *
         const uint8_t *p = addr, *end = addr + len;
         while (p < end) {
             const uint32_t *h = (const uint32_t *)p;
-            /* The records ahead, while this one is replayed. A prefetch
-               never faults, past the piece's end included. */
-            __builtin_prefetch(p + O2N_NVN_WALK_AHEAD);
+            /* Prefetch ahead without forming an out-of-bounds C pointer. */
+            __builtin_prefetch((const void *)((uintptr_t)p + O2N_NVN_WALK_AHEAD));
             uint32_t size = h[1];
             if (size < 8 || (size & 7) || size > (uint64_t)(end - p) || size > O2N_NVN_REC_MAX) {
                 w.bad = 2;
@@ -307,6 +311,11 @@ o2n_nvn_cmd_walk_win_inline(uint64_t handle, O2nNvnRecFn fn, void *ctx, uint8_t 
                             size_t winsize, intptr_t *delta, O2nNvnWalk *out)
 {
     O2nNvnWalk w = {0};
+    /* An invalid window cannot hold aligned record headers or make progress.
+       Walk in place instead. */
+    if (win && (winsize < 8 || (winsize & 7) || ((uintptr_t)win & 7))) {
+        win = NULL;
+    }
     const uint64_t *e = (const uint64_t *)(uintptr_t)handle;
     uint32_t steps = 0;
     while (e && ((uintptr_t)e & 7) == 0) {
@@ -323,6 +332,11 @@ o2n_nvn_cmd_walk_win_inline(uint64_t handle, O2nNvnRecFn fn, void *ctx, uint8_t 
         const uint8_t *addr = (const uint8_t *)(uintptr_t)((v & O2N_NVN_CTL_ADDR_MASK) << 3);
         if (kind == O2N_NVN_CTL_LINK) {
             w.links++;
+            if (addr == (const uint8_t *)e) {
+                w.bad = 3;
+                w.bad_at = (uint64_t)(uintptr_t)e;
+                break;
+            }
             e = (const uint64_t *)addr;
             continue;
         }
@@ -347,7 +361,7 @@ o2n_nvn_cmd_walk_win_inline(uint64_t handle, O2nNvnRecFn fn, void *ctx, uint8_t 
                always fits */
             const uint8_t *p = base, *wend = base + n;
             while (p < wend) {
-                __builtin_prefetch(p + O2N_NVN_WALK_AHEAD); /* see o2n_nvn_cmd_walk_inline */
+                __builtin_prefetch((const void *)((uintptr_t)p + O2N_NVN_WALK_AHEAD));
                 const uint32_t *h = (const uint32_t *)(const void *)p;
                 uint32_t size = h[1];
                 const void *pl = h + 2;

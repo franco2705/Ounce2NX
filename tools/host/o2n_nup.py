@@ -212,6 +212,8 @@ class Nup:
             raise Error("bad_nup", "the table of contents does not match its SHA-256 "
                         "(damaged file)")
         self.toc_sha = toc_sha.hex()
+        if len(toc) < TOC.size:
+            raise Error("bad_nup", "the table of contents is cut short")
         tmagic, tpkg, nd, nf, pool_off, pool_size, _r = TOC.unpack_from(toc)
         need = TOC.size + tpkg * PKG.size + nd * DIR.size + nf * FILE.size
         if (tmagic != b"TOC\x01" or tpkg != npkg or not npkg or len(toc) < need or
@@ -287,14 +289,20 @@ class Nup:
                         raise Error("bad_nup", "folder %r is reached twice (damaged file)" %
                                     self.dirs[s][0])
                     parent[s] = d
-        for d in range(self.ndirs):  # a loop: a folder above itself
-            seen, cur = set(), d
-            while cur != -1:
-                if cur in seen:
-                    raise Error("bad_nup", "folder %r contains itself (damaged file)" %
-                                self.dirs[d][0])
-                seen.add(cur)
+        # Mark completed ancestor chains so a deep tree is checked in linear
+        # time. A visiting node encountered again is a cycle.
+        state = bytearray(self.ndirs)  # 0 unseen, 1 visiting, 2 complete
+        for d in range(self.ndirs):
+            cur, chain = d, []
+            while cur != -1 and state[cur] == 0:
+                state[cur] = 1
+                chain.append(cur)
                 cur = parent[cur]
+            if cur != -1 and state[cur] == 1:
+                raise Error("bad_nup", "folder %r contains itself (damaged file)" %
+                            self.dirs[cur][0])
+            for node in chain:
+                state[node] = 2
 
     def children(self, d):
         """[(name, is folder, index)] of folder d, dump-tool files left out."""

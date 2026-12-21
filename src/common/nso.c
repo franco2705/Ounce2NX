@@ -17,6 +17,9 @@ int o2n_nso_parse(const uint8_t *hdr, size_t hdrlen, uint64_t file_size, O2nNsoH
     if (hdrlen < O2N_NSO_HEADER_SIZE) {
         return fail(err, errsz, "NSO header truncated (%llu bytes)", hdrlen, 0);
     }
+    if (file_size < O2N_NSO_HEADER_SIZE) {
+        return fail(err, errsz, "NSO file truncated (%llu bytes)", file_size, 0);
+    }
     if (o2n_memcmp(hdr, "NSO0", 4) != 0) {
         return fail(err, errsz, "not an NSO0 module", 0, 0);
     }
@@ -38,6 +41,9 @@ int o2n_nso_parse(const uint8_t *hdr, size_t hdrlen, uint64_t file_size, O2nNsoH
         o2n_memcpy(s->hash, hdr + 0xA0 + i * 0x20, 32);
         if (!s->compressed && s->file_size != s->size) {
             return fail(err, errsz, "segment %llu stored size differs from its size", i, 0);
+        }
+        if (s->file_size && s->file_off < O2N_NSO_HEADER_SIZE) {
+            return fail(err, errsz, "segment %llu overlaps the NSO header", i, 0);
         }
         if ((uint64_t)s->file_off + s->file_size > file_size) {
             return fail(err, errsz, "segment %llu extends past the end of the file", i, 0);

@@ -11,6 +11,20 @@ void o2n_memcpy(void *dst, const void *src, size_t n)
        Byte by byte, a copy with a pointer not 8-byte aligned (a record field
        after a 4-byte one, a game's 4-byte array) costs game threads much
        time. Aligned pointers still copy aligned words. */
+    while (n >= 32) {
+        uint64_t a, b, c, e;
+        __builtin_memcpy(&a, s, 8);
+        __builtin_memcpy(&b, s + 8, 8);
+        __builtin_memcpy(&c, s + 16, 8);
+        __builtin_memcpy(&e, s + 24, 8);
+        __builtin_memcpy(d, &a, 8);
+        __builtin_memcpy(d + 8, &b, 8);
+        __builtin_memcpy(d + 16, &c, 8);
+        __builtin_memcpy(d + 24, &e, 8);
+        d += 32;
+        s += 32;
+        n -= 32;
+    }
     while (n >= 8) {
         uint64_t v;
         __builtin_memcpy(&v, s, 8);
@@ -28,13 +42,25 @@ void o2n_memset(void *dst, int value, size_t n)
 {
     uint8_t *d = (uint8_t *)dst;
     uint8_t v = (uint8_t)value;
-    if (((uintptr_t)d & 7) == 0) {
-        uint64_t w = v * 0x0101010101010101ULL;
-        while (n >= 8) {
-            *(uint64_t *)(void *)d = w;
-            d += 8;
-            n -= 8;
-        }
+    /* Align once so even an unaligned destination can use word stores. */
+    while (n && ((uintptr_t)d & 7)) {
+        *d++ = v;
+        n--;
+    }
+    uint64_t word = v * 0x0101010101010101ULL;
+    while (n >= 32) {
+        uint64_t *p = (uint64_t *)(void *)d;
+        p[0] = word;
+        p[1] = word;
+        p[2] = word;
+        p[3] = word;
+        d += 32;
+        n -= 32;
+    }
+    while (n >= 8) {
+        *(uint64_t *)(void *)d = word;
+        d += 8;
+        n -= 8;
     }
     while (n--) {
         *d++ = v;
@@ -45,6 +71,36 @@ int o2n_memcmp(const void *a, const void *b, size_t n)
 {
     const uint8_t *x = (const uint8_t *)a;
     const uint8_t *y = (const uint8_t *)b;
+    /* Compare four words at a time. On a mismatch, fall back to words
+       and then bytes in address order for memcmp's ordering. */
+    while (n >= 32) {
+        uint64_t a0, a1, a2, a3, b0, b1, b2, b3;
+        __builtin_memcpy(&a0, x, 8);
+        __builtin_memcpy(&a1, x + 8, 8);
+        __builtin_memcpy(&a2, x + 16, 8);
+        __builtin_memcpy(&a3, x + 24, 8);
+        __builtin_memcpy(&b0, y, 8);
+        __builtin_memcpy(&b1, y + 8, 8);
+        __builtin_memcpy(&b2, y + 16, 8);
+        __builtin_memcpy(&b3, y + 24, 8);
+        if (((a0 ^ b0) | (a1 ^ b1) | (a2 ^ b2) | (a3 ^ b3)) != 0) {
+            break;
+        }
+        x += 32;
+        y += 32;
+        n -= 32;
+    }
+    while (n >= 8) {
+        uint64_t u, v;
+        __builtin_memcpy(&u, x, sizeof(u));
+        __builtin_memcpy(&v, y, sizeof(v));
+        if (u != v) {
+            break;
+        }
+        x += 8;
+        y += 8;
+        n -= 8;
+    }
     for (size_t i = 0; i < n; i++) {
         if (x[i] != y[i]) {
             return x[i] < y[i] ? -1 : 1;
@@ -252,8 +308,8 @@ int o2n_vsnprintf(char *dst, size_t dstsz, const char *fmt, __builtin_va_list ap
             lng++;
             fmt++;
         }
-        if (*fmt == 'z') {
-            lng = 2;
+        bool size_mod = *fmt == 'z';
+        if (size_mod) {
             fmt++;
         }
         switch (*fmt) {
@@ -265,18 +321,27 @@ int o2n_vsnprintf(char *dst, size_t dstsz, const char *fmt, __builtin_va_list ap
             break;
         case 'd':
         case 'i': {
-            int64_t v = lng ? va_arg(ap, int64_t) : va_arg(ap, int);
+            int64_t v = size_mod ? va_arg(ap, ptrdiff_t)
+                        : lng >= 2 ? va_arg(ap, long long)
+                        : lng == 1 ? va_arg(ap, long)
+                                   : va_arg(ap, int);
             uint64_t mag = v < 0 ? (uint64_t)0 - (uint64_t)v : (uint64_t)v;
             out_num(&o, mag, v < 0 ? '-' : plus ? '+' : 0, 10, false, width, zero, left);
             break;
         }
         case 'u':
-            out_num(&o, lng ? va_arg(ap, uint64_t) : va_arg(ap, unsigned), 0, 10, false,
-                    width, zero, left);
+            out_num(&o, size_mod ? va_arg(ap, size_t)
+                        : lng >= 2 ? va_arg(ap, unsigned long long)
+                        : lng == 1 ? va_arg(ap, unsigned long)
+                                   : va_arg(ap, unsigned),
+                    0, 10, false, width, zero, left);
             break;
         case 'x':
         case 'X':
-            out_num(&o, lng ? va_arg(ap, uint64_t) : va_arg(ap, unsigned), 0, 16,
+            out_num(&o, size_mod ? va_arg(ap, size_t)
+                        : lng >= 2 ? va_arg(ap, unsigned long long)
+                        : lng == 1 ? va_arg(ap, unsigned long)
+                                   : va_arg(ap, unsigned), 0, 16,
                     *fmt == 'X', width, zero, left);
             break;
         case 'p':

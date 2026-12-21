@@ -37,6 +37,21 @@
         }                                                                      \
     } while (0)
 
+/* Literal input and output are separate buffers. Copy whole words without
+   subtracting pointers belonging to different objects. */
+#define LZ4_LITERALS(op, ip, n)                                                \
+    do {                                                                       \
+        size_t i_ = 0;                                                         \
+        for (; i_ + 8 <= (n); i_ += 8) {                                       \
+            uint64_t v_;                                                       \
+            __builtin_memcpy(&v_, (ip) + i_, 8);                                \
+            __builtin_memcpy((op) + i_, &v_, 8);                               \
+        }                                                                      \
+        for (; i_ < (n); i_++) {                                               \
+            (op)[i_] = (ip)[i_];                                              \
+        }                                                                      \
+    } while (0)
+
 /* Also the lazy heap's chunk decoder (zram.c), which runs in the exception
    entry: general registers only (the faulting thread's SIMD registers are
    resumed as they are) and no library calls. */
@@ -69,7 +84,7 @@ long o2n_lz4_decompress(const uint8_t *src, size_t srclen, uint8_t *dst, size_t 
         if ((size_t)(oend - op) >= lit + 8 && (size_t)(iend - ip) >= lit + 8) {
             LZ4_WILD(op, ip, lit);
         } else {
-            LZ4_COPY(op, ip, lit);
+            LZ4_LITERALS(op, ip, lit);
         }
         op += lit;
         ip += lit;
@@ -112,11 +127,13 @@ long o2n_lz4_decompress(const uint8_t *src, size_t srclen, uint8_t *dst, size_t 
             for (size_t i = 0; i < pre; i++) {
                 op[i] = m[i];
             }
-            m = op + pre - d;
-            if ((size_t)(oend - op) >= mlen + 8) {
-                LZ4_WILD(op + pre, m, mlen - pre);
-            } else {
-                LZ4_COPY(op + pre, m, mlen - pre);
+            if (pre < mlen) {
+                m = op + pre - d;
+                if ((size_t)(oend - op) >= mlen + 8) {
+                    LZ4_WILD(op + pre, m, mlen - pre);
+                } else {
+                    LZ4_COPY(op + pre, m, mlen - pre);
+                }
             }
         } else if ((size_t)(oend - op) >= mlen + 8) {
             LZ4_WILD(op, m, mlen);
@@ -148,7 +165,17 @@ static uint8_t *lz4_put_seq(uint8_t *op, uint8_t *oend, const uint8_t *lit, size
                             size_t off, size_t mlen)
 {
     size_t ml = mlen ? mlen - LZ4_MINMATCH : 0;
-    if ((size_t)(oend - op) < 1 + nlit / 255 + 1 + nlit + 2 + ml / 255 + 1) {
+    size_t needed = 1 + nlit;
+    if (nlit >= 15) {
+        needed += (nlit - 15) / 255 + 1;
+    }
+    if (mlen) {
+        needed += 2;
+        if (ml >= 15) {
+            needed += (ml - 15) / 255 + 1;
+        }
+    }
+    if ((size_t)(oend - op) < needed) {
         return NULL;
     }
     uint8_t *tok = op++;
@@ -261,7 +288,7 @@ static const uint32_t k_sha_k[64] = {
 
 static void sha_block(O2nSha256 *c, const uint8_t *p)
 {
-    uint32_t w[64];
+    uint32_t w[64] = {0};
     for (int i = 0; i < 16; i++) {
         w[i] = ((uint32_t)p[i * 4] << 24) | ((uint32_t)p[i * 4 + 1] << 16) |
                ((uint32_t)p[i * 4 + 2] << 8) | p[i * 4 + 3];
@@ -337,12 +364,9 @@ void o2n_sha256_update(O2nSha256 *c, const void *data, size_t len)
 void o2n_sha256_final(O2nSha256 *c, uint8_t out[32])
 {
     uint64_t bits = c->total * 8;
-    uint8_t pad = 0x80;
-    o2n_sha256_update(c, &pad, 1);
-    uint8_t zero = 0;
-    while (c->fill != 56) {
-        o2n_sha256_update(c, &zero, 1);
-    }
+    static const uint8_t padding[64] = {0x80};
+    size_t pad_len = c->fill < 56 ? 56 - c->fill : 120 - c->fill;
+    o2n_sha256_update(c, padding, pad_len);
     uint8_t len[8];
     for (int i = 0; i < 8; i++) {
         len[i] = (uint8_t)(bits >> (56 - 8 * i));

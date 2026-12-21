@@ -3,6 +3,7 @@
 #include "o2n/upscale.h"
 #include "o2n/bisect.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -137,12 +138,8 @@ const char *o2n_config_gone(uint32_t key, const char **why)
 
 bool o2n_config_reset(O2nConfig *cfg, const O2nGameInfo *gi, const char *path)
 {
-    if (remove(path) != 0) {
-        FILE *f = fopen(path, "r");
-        if (f) {
-            fclose(f);
-            return false; /* there, and not deleted */
-        }
+    if (remove(path) != 0 && errno != ENOENT) {
+        return false; /* The existing settings could not be removed. */
     }
     o2n_config_defaults(cfg);
     if (gi) {

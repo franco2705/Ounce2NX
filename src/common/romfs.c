@@ -20,6 +20,8 @@ typedef struct {
 
 #define NONE UINT32_MAX
 
+static bool pack_path_ok(const char *p, uint32_t n);
+
 uint32_t o2n_romfs_hash(uint32_t parent, const char *name, size_t len)
 {
     uint32_t h = parent ^ 123456789u;
@@ -49,6 +51,19 @@ uint32_t o2n_romfs_buckets(uint32_t n)
 static int by_path(const void *a, const void *b)
 {
     return strcmp(((const Node *)a)->path, ((const Node *)b)->path);
+}
+
+static int by_entry_path(const void *a, const void *b)
+{
+    const O2nRomfsEntry *const *x = a, *const *y = b;
+    return strcmp((*x)->path, (*y)->path);
+}
+
+/* Adjacent sorted entries often share most of their parent directories. */
+static bool previous_has_dir(const O2nRomfsEntry *prev, const char *path, size_t len)
+{
+    return prev && strncmp(prev->path, path, len) == 0 &&
+           (prev->path[len] == '/' || (prev->path[len] == 0 && prev->dir));
 }
 
 static uint32_t align4(uint32_t v)
@@ -116,24 +131,45 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
                     size_t errsz)
 {
     memset(img, 0, sizeof(*img));
-    /* Upper bounds: every file, and every path component of every entry. */
-    uint32_t max_dirs = 1, nf = 0;
+    if (err && errsz) {
+        err[0] = 0;
+    }
+    /* Sort references first so shared directory prefixes need only one node
+       and one allocation, even in large, deeply nested RomFS trees. */
+    const O2nRomfsEntry **ordered = calloc(count ? count : 1, sizeof(*ordered));
+    if (!ordered) {
+        o2n_snprintf(err, errsz, "out of memory for %u RomFS entries", count);
+        return -1;
+    }
+    uint32_t nf = 0;
     for (uint32_t i = 0; i < count; i++) {
         const char *p = entries[i].path;
-        size_t len = strlen(p);
-        if (!len || p[0] == '/' || p[len - 1] == '/' || strstr(p, "//") || len + 1 > O2N_ROMFS_PATH_MAX) {
-            o2n_snprintf(err, errsz, "bad RomFS path \"%s\"", p);
+        size_t len = p ? strlen(p) : 0;
+        if (len >= O2N_ROMFS_PATH_MAX || !pack_path_ok(p, (uint32_t)len)) {
+            o2n_snprintf(err, errsz, "bad RomFS path \"%s\"", p ? p : "");
+            free(ordered);
             return -1;
         }
-        for (size_t k = 0; k < len; k++) {
-            max_dirs += p[k] == '/';
-        }
-        max_dirs += entries[i].dir;
+        ordered[i] = &entries[i];
         nf += !entries[i].dir;
+    }
+    qsort(ordered, count, sizeof(*ordered), by_entry_path);
+    uint32_t max_dirs = 1;
+    for (uint32_t i = 0; i < count; i++) {
+        const char *p = ordered[i]->path;
+        const O2nRomfsEntry *prev = i ? ordered[i - 1] : NULL;
+        size_t len = strlen(p);
+        for (size_t k = 0; k <= len; k++) {
+            if (((k < len && p[k] == '/') || (k == len && ordered[i]->dir)) &&
+                !previous_has_dir(prev, p, k)) {
+                max_dirs++;
+            }
+        }
     }
     Node *dirs = (Node *)calloc(max_dirs, sizeof(Node));
     Node *files = (Node *)calloc(nf ? nf : 1, sizeof(Node));
     if (!dirs || !files) {
+        free(ordered);
         free(dirs);
         free(files);
         o2n_snprintf(err, errsz, "out of memory for %u RomFS entries", count);
@@ -142,26 +178,32 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     uint32_t nd = 0;
     int rc = -1;
     dirs[nd++].path = full_path("", 0);
+    if (!dirs[0].path) {
+        goto out;
+    }
     dirs[0].path[0] = 0;
     nf = 0;
     for (uint32_t i = 0; i < count; i++) {
-        const char *p = entries[i].path;
+        const O2nRomfsEntry *entry = ordered[i];
+        const O2nRomfsEntry *prev = i ? ordered[i - 1] : NULL;
+        const char *p = entry->path;
         size_t len = strlen(p);
         for (size_t k = 0; k <= len; k++) {
-            if ((k < len && p[k] == '/') || (k == len && entries[i].dir)) {
+            if (((k < len && p[k] == '/') || (k == len && entry->dir)) &&
+                !previous_has_dir(prev, p, k)) {
                 dirs[nd++].path = full_path(p, k);
                 if (!dirs[nd - 1].path) {
                     goto out;
                 }
             }
         }
-        if (!entries[i].dir) {
+        if (!entry->dir) {
             files[nf].path = full_path(p, len);
             if (!files[nf].path) {
                 goto out;
             }
-            files[nf].src = i;
-            files[nf].size = entries[i].size;
+            files[nf].src = (uint32_t)(entry - entries);
+            files[nf].size = entry->size;
             nf++;
         }
     }
@@ -216,8 +258,16 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
         }
         f->entry_offset = file_table;
         file_table += FILE_ENTRY + align4(f->name_len);
+        if (part > UINT64_MAX - 15) {
+            o2n_snprintf(err, errsz, "RomFS file data is too large");
+            goto out;
+        }
         part = (part + 15) & ~(uint64_t)15;
         f->data = part;
+        if (f->size > UINT64_MAX - part) {
+            o2n_snprintf(err, errsz, "RomFS file data is too large");
+            goto out;
+        }
         part += f->size;
     }
     /* Children in path order: link from the back. */
@@ -231,10 +281,18 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     }
 
     uint32_t dbk = o2n_romfs_buckets(nd), fbk = o2n_romfs_buckets(nf);
+    if (part > UINT64_MAX - O2N_ROMFS_PARTITION - 3) {
+        o2n_snprintf(err, errsz, "RomFS file data is too large");
+        goto out;
+    }
     uint64_t dir_hash_ofs = (O2N_ROMFS_PARTITION + part + 3) & ~(uint64_t)3;
     uint64_t meta_size = (uint64_t)dbk * 4 + dir_table + (uint64_t)fbk * 4 + file_table;
     if (meta_size > UINT32_MAX) {
         o2n_snprintf(err, errsz, "RomFS metadata too large");
+        goto out;
+    }
+    if (meta_size > UINT64_MAX - dir_hash_ofs) {
+        o2n_snprintf(err, errsz, "RomFS image is too large");
         goto out;
     }
     img->meta = (uint8_t *)malloc(meta_size);
@@ -301,17 +359,47 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     rc = 0;
 out:
     if (rc != 0) {
-        if (!err[0]) {
+        if (err && errsz && !err[0]) {
             o2n_snprintf(err, errsz, "out of memory building the RomFS");
         }
         o2n_romfs_free(img);
     }
+    free(ordered);
     free_nodes(dirs, nd);
     free_nodes(files, nf);
     return rc;
 }
 
-bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRomfsSpan *s)
+const O2nRomfsFile *o2n_romfs_find_file(const O2nRomfsImage *img, const char *const *names,
+                                       const char *path)
+{
+    if (!img || !names || !path) {
+        return NULL;
+    }
+    /* Files are emitted in full-path order by o2n_romfs_build. */
+    uint32_t lo = 0, hi = img->file_count;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        const O2nRomfsFile *f = &img->files[mid];
+        const char *name = names[f->entry];
+        if (!name) {
+            return NULL;
+        }
+        int cmp = strcmp(name, path);
+        if (!cmp) {
+            return f;
+        }
+        if (cmp < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return NULL;
+}
+
+bool o2n_romfs_span_hint(const O2nRomfsImage *img, uint64_t off, uint64_t len,
+                        uint32_t hint, O2nRomfsSpan *s)
 {
     if (off >= img->size || len == 0) {
         return false;
@@ -326,14 +414,26 @@ bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRom
         s->kind = O2N_ROMFS_SPAN_ZERO;
         end = O2N_ROMFS_PARTITION;
     } else if (off < img->data_end) {
-        /* The last file that starts at or before off. */
-        uint32_t lo = 0, hi = img->file_count;
-        while (lo < hi) {
-            uint32_t mid = lo + (hi - lo) / 2;
-            if (img->files[mid].offset <= off) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
+        uint32_t lo;
+        const O2nRomfsFile *candidate = hint < img->file_count ? &img->files[hint] : NULL;
+        if (candidate && off >= candidate->offset && off - candidate->offset < candidate->size) {
+            lo = hint + 1;
+        } else if (candidate && hint + 1 < img->file_count &&
+                   off >= img->files[hint + 1].offset &&
+                   off - img->files[hint + 1].offset < img->files[hint + 1].size) {
+            /* Sequential reads often cross directly into the next file. */
+            lo = hint + 2;
+        } else {
+            /* The last file that starts at or before off. */
+            lo = 0;
+            uint32_t hi = img->file_count;
+            while (lo < hi) {
+                uint32_t mid = lo + (hi - lo) / 2;
+                if (img->files[mid].offset <= off) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
             }
         }
         const O2nRomfsFile *f = lo ? &img->files[lo - 1] : NULL;
@@ -356,6 +456,11 @@ bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRom
     }
     s->len = end - off < len ? end - off : len;
     return true;
+}
+
+bool o2n_romfs_span(const O2nRomfsImage *img, uint64_t off, uint64_t len, O2nRomfsSpan *s)
+{
+    return o2n_romfs_span_hint(img, off, len, UINT32_MAX, s);
 }
 
 size_t o2n_romfs_parts_base(const char *name)
@@ -573,21 +678,29 @@ uint64_t o2n_rovl_piece(const O2nRovl *ov, uint32_t n, uint32_t entry, uint64_t 
 {
     *pack = UINT64_MAX;
     *index = UINT32_MAX;
-    for (uint32_t i = 0; i < n; i++) {
-        const O2nRovl *r = &ov[i];
-        if (r->entry < entry || (r->entry == entry && r->offset + r->length <= off)) {
-            continue;
+    /* Find the first range for this entry whose end is after off. The
+       overlay table is sorted by entry and offset, with no overlaps. */
+    uint32_t lo = 0, hi = n;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        const O2nRovl *r = &ov[mid];
+        if (r->entry < entry ||
+            (r->entry == entry && r->offset <= off && off - r->offset >= r->length)) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
-        if (r->entry > entry || r->offset >= off + len) {
-            break; /* the rest of the read is the file's own */
-        }
-        if (r->offset > off) {
-            return r->offset - off;
-        }
-        uint64_t in = off - r->offset, left = r->length - in;
-        *pack = r->data + in;
-        *index = i;
-        return left < len ? left : len;
     }
-    return len;
+    if (lo == n || ov[lo].entry != entry) {
+        return len;
+    }
+    const O2nRovl *r = &ov[lo];
+    if (r->offset > off) {
+        uint64_t gap = r->offset - off;
+        return gap < len ? gap : len;
+    }
+    uint64_t in = off - r->offset, left = r->length - in;
+    *pack = r->data + in;
+    *index = lo;
+    return left < len ? left : len;
 }

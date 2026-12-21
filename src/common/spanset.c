@@ -45,7 +45,9 @@ bool o2n_spanset_add(O2nSpanSet *s, uint64_t lo, uint64_t hi, uint32_t tag, uint
         return true;
     }
     uint32_t n = s->n;
-    uint32_t at = upper(s->e, n, lo);
+    /* GPU allocations commonly arrive in address order. Appending needs
+       neither a binary search nor a shift. */
+    uint32_t at = !n || s->e[n - 1].hi <= lo ? n : upper(s->e, n, lo);
     bool overlap = (at > 0 && s->e[at - 1].hi > lo) || (at < n && s->e[at].lo < hi);
     if (overlap || n >= O2N_SPANSET_CAP) {
         __atomic_store_n(&s->lost, 1, __ATOMIC_RELEASE);
@@ -64,16 +66,16 @@ bool o2n_spanset_add(O2nSpanSet *s, uint64_t lo, uint64_t hi, uint32_t tag, uint
 
 uint32_t o2n_spanset_drop(O2nSpanSet *s, uint32_t tag)
 {
-    uint32_t n = s->n, k = 0;
-    for (uint32_t i = 0; i < n && !k; i++) {
-        k = s->e[i].tag == tag;
+    uint32_t n = s->n, first = 0;
+    while (first < n && s->e[first].tag != tag) {
+        first++;
     }
-    if (!k) {
+    if (first == n) {
         return 0;
     }
     w_begin(s);
-    uint32_t out = 0;
-    for (uint32_t i = 0; i < n; i++) {
+    uint32_t out = first;
+    for (uint32_t i = first + 1; i < n; i++) {
         if (s->e[i].tag != tag) {
             if (out != i) {
                 put(&s->e[out], &s->e[i]);

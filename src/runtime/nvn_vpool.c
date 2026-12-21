@@ -768,8 +768,12 @@ static bool xcovered(const struct NvnVPool *vp, uint64_t lo, uint64_t hi, int x)
 static bool rekind(uint32_t slot, struct NvnVPool *vp, uint64_t off, uint64_t size, uint32_t kind)
 {
     uint64_t lo = off, hi = (off + size + O2N_VMAP_PAGE - 1) & ~(O2N_VMAP_PAGE - 1);
-    if (!xcovered(vp, lo, hi, XR_DEPTH)) {
-        return false;
+    /* The caller verified depth coverage with xcovered. */
+    /* A repeated texture can reuse the page kinds already installed.
+       Avoid a GPU mapping ioctl when every page is known to match. */
+    if (o2n_vmap_kind_matches(vp->dkind, lo / O2N_VMAP_PAGE,
+                              hi / O2N_VMAP_PAGE, (uint8_t)kind)) {
+        return true;
     }
     for (uint32_t i = 0; i < vp->n; i++) {
         const O2nVmapRun *r = &vp->run[i].r;
@@ -778,6 +782,10 @@ static bool rekind(uint32_t slot, struct NvnVPool *vp, uint64_t off, uint64_t si
         }
         uint64_t a = lo > r->voff ? lo : r->voff;
         uint64_t b = hi < r->voff + r->size ? hi : r->voff + r->size;
+        if (o2n_vmap_kind_matches(vp->dkind, a / O2N_VMAP_PAGE,
+                                  b / O2N_VMAP_PAGE, (uint8_t)kind)) {
+            continue; /* Only the other runs need a GPU mapping change. */
+        }
         Result rc = nvAddressSpaceModify(g_as, vp->xgpu[XR_DEPTH] + r->voff, a - r->voff, b - a,
                                          (NvKind)kind);
         if (R_FAILED(rc)) {
@@ -896,12 +904,7 @@ bool o2n_nvn_vtex_kind_kept(const DkImageLayout *l, uint32_t slot, uint64_t off)
     if (!xcovered(vp, off, hi, XR_DEPTH)) {
         return false;
     }
-    for (uint64_t p = off / O2N_VMAP_PAGE; p < hi / O2N_VMAP_PAGE; p++) {
-        if (vp->dkind[p] != kind) {
-            return false;
-        }
-    }
-    return true;
+    return o2n_vmap_kind_matches(vp->dkind, off / O2N_VMAP_PAGE, hi / O2N_VMAP_PAGE, kind);
 }
 
 bool o2n_nvn_vtex(DkImage *img, const DkImageLayout *l, uint32_t slot, uint64_t off)

@@ -75,6 +75,26 @@ the toolkit and the AppImage are made for the commit checked out. Without
 a GitHub `origin` remote, set `O2N_APPIMAGE_REPO=<owner>/<repo>` first: the
 AppImage records it as the repository its source comes from.
 
+## Host regression tests
+
+On Linux or WSL, run the portable checks from the repository root.
+
+```bash
+bash scripts/test-host.sh
+```
+
+The suite needs Python 3, GCC, G++ and GNU binutils. It checks host-side
+tools and portable C/C++ code. It also syntax-checks common C sources that
+do not require deko3d headers. Console execution still requires a Switch
+and the devkitPro toolchain.
+
+To instrument the portable C tests with AddressSanitizer and UndefinedBehaviorSanitizer,
+run `O2N_SANITIZE=1 bash scripts/test-host.sh`. This requires compiler sanitizer
+support. CI runs both configurations.
+
+With GCC, set `O2N_ANALYZE=1` to run GCC's static analyzer on portable
+common C sources. CI also runs this check.
+
 ## Troubleshooting
 
 | Problem | Fix |

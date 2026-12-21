@@ -17,6 +17,7 @@ Sections, each only when the log has its lines:
   runtime threads, the fencing thread, and the probes hit.
 """
 
+import heapq
 import re
 import sys
 
@@ -26,17 +27,22 @@ PREFIX = re.compile(r"^([A-Z]) ([^:]+):( {3})?(.*)$")
 def joined(path):
     """The log's lines with wrapped continuations ("<tag>:   ...") joined to
     the line before when that line has the same tag and is not complete."""
-    out = []
+    tag = None
+    parts = []
     with open(path, errors="replace") as f:
         for raw in f:
             line = raw.rstrip("\n")
             m = PREFIX.match(line)
-            if (m and m.group(3) and out and out[-1][0] == m.group(2) and
+            if (m and m.group(3) and parts and tag == m.group(2) and
                     not START.search(line)):
-                out[-1] = (out[-1][0], out[-1][1] + " " + m.group(4))
+                parts.append(m.group(4))
                 continue
-            out.append((m.group(2) if m else "", line))
-    return [t for _, t in out]
+            if parts:
+                yield " ".join(parts)
+            tag = m.group(2) if m else ""
+            parts = [line]
+    if parts:
+        yield " ".join(parts)
 
 
 # Lines that begin a record even though they start with three spaces.
@@ -67,18 +73,34 @@ PROBES = re.compile(r"frame pacing: probes hit in these \d+ frames: (.*)")
 
 def report(path, first=1):
     lines = joined(path)
-    waits, maps, least, quick, gw = [], [], [], None, None
+    waits = []  # Five slowest waits, with arrival order breaking ties.
+    wait_count = wait_ms = service_ms = refused = 0
+    map_count = map_ms = map_immediate = map_max = 0
+    least = quick = gw = None
     passes = {}
     wins = []
     cur = None
     for t in lines:
         m = SLOW_WAIT.search(t)
         if m:
-            waits.append([int(x) if x.isdigit() else x for x in m.groups()])
+            w = [int(x) if x.isdigit() else x for x in m.groups()]
+            entry = (w[1], -wait_count, w)
+            wait_count += 1
+            wait_ms += w[1]
+            service_ms += w[4]
+            refused += w[7] != "mapped"
+            if len(waits) < 5:
+                heapq.heappush(waits, entry)
+            else:
+                heapq.heappushpop(waits, entry)
             continue
         m = SLOW_MAP.search(t)
         if m:
-            maps.append((int(m.group(2)), int(m.group(3)), int(m.group(4)), bool(m.group(5))))
+            duration = int(m.group(3))
+            map_count += 1
+            map_ms += duration
+            map_immediate += bool(m.group(5))
+            map_max = max(map_max, duration)
             continue
         m = PASS.search(t)
         if m:
@@ -91,7 +113,8 @@ def report(path, first=1):
             continue
         m = LEAST.search(t)
         if m:
-            least.append((int(m.group(1)), int(m.group(2))))
+            status = (int(m.group(1)), int(m.group(2)))
+            least = min(least, status) if least is not None else status
             continue
         m = QUICK.search(t)
         if m:
@@ -104,7 +127,6 @@ def report(path, first=1):
             cur = {"w": "%s-%s" % (m.group(1), m.group(2)), "to": int(m.group(2)),
                    "ms": m.group(3)}
             wins.append(cur)
-            continue
         if cur is None:
             continue
         for key, rx in (("int", INTERVAL), ("by", BYCORE), ("own", OWN), ("fence", FENCE),
@@ -114,20 +136,16 @@ def report(path, first=1):
                 if m:
                     cur[key] = m.groups()
     out = []
-    if waits:
-        tot = sum(w[1] for w in waits)
-        own = sum(w[4] for w in waits)
+    if wait_count:
         out.append("GPU maps that waited 20 ms or more: %d, %d ms in all; the service thread's "
                    "own pass %d ms of it; %d still had no room" %
-                   (len(waits), tot, own, sum(1 for w in waits if w[7] != "mapped")))
-        for w in sorted(waits, key=lambda w: -w[1])[:5]:
+                   (wait_count, wait_ms, service_ms, refused))
+        for _, _, w in sorted(waits, reverse=True):
             out.append("  pool %d: %d ms, %d KiB needed, %d KiB free, pass %d ms, %d waits" %
                        (w[0], w[1], w[2], w[3], w[4], w[5]))
-    if maps:
+    if map_count:
         out.append("GPU maps whose map itself took 20 ms or more: %d, %d ms in all (%d made at "
-                   "once); longest %d ms" % (len(maps), sum(m[1] for m in maps),
-                                             sum(1 for m in maps if m[3]),
-                                             max(m[1] for m in maps)))
+                   "once); longest %d ms" % (map_count, map_ms, map_immediate, map_max))
     for who, p in sorted(passes.items()):
         tot = p[1] or 1
         out.append("urgent passes %s: %d, %d ms in all%s" %
@@ -136,14 +154,13 @@ def report(path, first=1):
                    "(%d%%, %d MiB), compression %d ms (%d%%, %d MiB)" %
                    (p[2], 100 * p[2] // tot, p[3], 100 * p[3] // tot, p[4], p[5],
                     100 * p[5] // tot, p[6], p[7], 100 * p[7] // tot, p[8]))
-    if least:
-        lo = min(least)
-        out.append("least free: %d MiB (status line at frame %d)" % lo)
+    if least is not None:
+        out.append("least free: %d MiB (status line at frame %d)" % least)
     if quick:
         out.append("small GPU maps made at once: %d, %d of them refused and made after waiting" %
                    quick)
     if gw is not None:
-        out.append("game threads waited %d x 5 ms for memory (outside4: 286)" % gw)
+        out.append("game threads waited %d x 5 ms for memory" % gw)
     for w in wins:
         if w["to"] < first:
             continue
@@ -168,8 +185,14 @@ def main(argv):
     paths = []
     i = 1
     while i < len(argv):
-        if argv[i] == "--from" and i + 1 < len(argv):
-            first = int(argv[i + 1])
+        if argv[i] == "--from":
+            try:
+                first = int(argv[i + 1])
+                if first < 0:
+                    raise ValueError
+            except (IndexError, ValueError):
+                print("--from requires a nonnegative frame number", file=sys.stderr)
+                return 2
             i += 2
             continue
         paths.append(argv[i])
