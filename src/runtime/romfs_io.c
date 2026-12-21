@@ -40,6 +40,7 @@ static uint32_t g_novl;
 static O2nRovlFilter g_ovl_filter;
 static O2nRomfsHandle g_ovl_pack;
 static uint8_t g_ovl_seen[O2N_ROVL_MAX];
+static uint32_t g_ovl_hint = UINT32_MAX;
 static uint64_t g_ovl_bytes;
 /* Files opened when first read, of every image: under g_lazy_lock, which
    file each open slot holds (z NULL: free) and the image it belongs to,
@@ -717,7 +718,12 @@ uint32_t o2n_romfs_io_read(void *ctx, uint64_t off, uint64_t addr, uint64_t size
                 uint64_t pack = UINT64_MAX, n = sp.len - done;
                 uint32_t k = UINT32_MAX;
                 if (file_ov) {
-                    n = o2n_rovl_piece(file_ov, g_novl, e, sp.file_off + done, n, &pack, &k);
+                    uint32_t ov_hint = __atomic_load_n(&g_ovl_hint, __ATOMIC_RELAXED);
+                    n = o2n_rovl_piece_hint(file_ov, g_novl, e, sp.file_off + done, n,
+                                            ov_hint, &pack, &k);
+                    if (k != UINT32_MAX && k != ov_hint) {
+                        __atomic_store_n(&g_ovl_hint, k, __ATOMIC_RELAXED);
+                    }
                 }
                 uint32_t rc = pack == UINT64_MAX
                                   ? own_read(s, e, sp.file_off + done, addr + done, n)
