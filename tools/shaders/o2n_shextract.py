@@ -105,45 +105,9 @@ TAKEN = set(STAGES)
 
 # --- decompressors -------------------------------------------------------------
 
-def _lz4_py(src, size):
-    """LZ4 block decoder in Python, for when the lz4 module is missing (slow)."""
-    out = bytearray()
-    i, n = 0, len(src)
-    while i < n:
-        tok = src[i]
-        i += 1
-        lit = tok >> 4
-        if lit == 15:
-            while True:
-                b = src[i]
-                i += 1
-                lit += b
-                if b != 255:
-                    break
-        out += src[i:i + lit]
-        i += lit
-        if i >= n:
-            break
-        off = src[i] | src[i + 1] << 8
-        i += 2
-        ml = tok & 15
-        if ml == 15:
-            while True:
-                b = src[i]
-                i += 1
-                ml += b
-                if b != 255:
-                    break
-        ml += 4
-        start = len(out) - off
-        if off >= ml:
-            out += out[start:start + ml]
-        else:
-            for k in range(ml):
-                out.append(out[start + k])
-        if len(out) > size:
-            break
-    return bytes(out[:size])
+# Share the checked, overlap-aware decoder with the NSO build tools.
+sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
+from o2n_nso import lz4_block as _lz4_py  # noqa: E402
 
 
 try:
