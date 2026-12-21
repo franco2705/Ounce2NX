@@ -107,7 +107,7 @@ TAKEN = set(STAGES)
 
 # Share the checked, overlap-aware decoder with the NSO build tools.
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
-from o2n_nso import lz4_block as _lz4_py  # noqa: E402
+from o2n_nso import iter_nso_segments, lz4_block as _lz4_py  # noqa: E402
 
 
 try:
@@ -656,39 +656,32 @@ def linkdata_shaders(path, label, found):
 # --- files ---------------------------------------------------------------------------
 
 def nso_image(path):
-    """An NSO's memory image: text, rodata and data at their memory offsets,
-    each LZ4-compressed when its flag (bits 0..2 of +0x0c) is set, and
-    checked against the SHA-256 in the header when bits 3..5 say so. A file
-    cut short or damaged is a ValueError that says so."""
+    """Read an NSO's mapped segments, verifying hashes when present."""
     with open(path, "rb") as f:
-        d = f.read()
-    if len(d) < 0x100 or d[:4] != b"NSO0":
+        header = f.read(0x100)
+    if len(header) < 0x100 or header[:4] != b"NSO0":
         raise ValueError("%s is not an NSO" % path)
-    flags = struct.unpack_from("<I", d, 0x0C)[0]
-    heads = [struct.unpack_from("<III", d, 0x10 + 0x10 * i) +
-             struct.unpack_from("<I", d, 0x60 + 4 * i) for i in range(3)]
-    need = max(foff + csize for foff, _, _, csize in heads)
-    if len(d) < need:
-        raise ValueError("%s is cut short: %d of %d bytes. Copy the dump again." %
-                         (path, len(d), need))
-    segs = []
-    for i, (name, (foff, moff, size, csize)) in enumerate(zip(("text", "rodata", "data"), heads)):
-        raw = d[foff:foff + csize]
-        if flags & (1 << i):
-            try:
-                seg = lz4_block(raw, size)
-            except Exception as e:
-                raise ValueError("%s is damaged: its %s does not decompress (%s). Copy the dump "
-                                 "again." % (path, name, e)) from None
-        else:
-            seg = raw[:size]
-        if flags & (8 << i) and hashlib.sha256(seg).digest() != d[0xA0 + 0x20 * i:0xC0 + 0x20 * i]:
-            raise ValueError("%s is damaged: its %s does not match the hash in its header. Copy "
-                             "the dump again." % (path, name))
-        segs.append((moff, seg))
-    img = bytearray(max(m + len(s) for m, s in segs))
-    for m, s in segs:
-        img[m:m + len(s)] = s
+    flags = struct.unpack_from("<I", header, 0x0C)[0]
+    if flags & ~0x3F:
+        raise ValueError("%s has unknown NSO flags" % path)
+    heads = [struct.unpack_from("<III", header, 0x10 + 0x10 * i) for i in range(3)]
+    end = 0
+    for _, offset, size in heads:
+        if offset & 0xfff or offset < end:
+            raise ValueError("%s has invalid NSO segment offsets" % path)
+        end = offset + size
+    if heads[0][1] != 0 or end > 0x80000000:
+        raise ValueError("%s has an invalid NSO image size" % path)
+    img = bytearray(end)
+    try:
+        for i, (seg, (_, offset, size)) in enumerate(zip(iter_nso_segments(path, lz4_block), heads)):
+            if len(seg) != size:
+                raise ValueError("segment size mismatch")
+            if flags & (8 << i) and hashlib.sha256(seg).digest() != header[0xA0 + 0x20 * i:0xC0 + 0x20 * i]:
+                raise ValueError("%s does not match the hash in its header" % ("text", "rodata", "data")[i])
+            img[offset:offset + size] = seg
+    except Exception as e:
+        raise ValueError("%s is damaged: %s. Copy the dump again." % (path, e)) from e
     return bytes(img)
 
 

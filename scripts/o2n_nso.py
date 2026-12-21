@@ -58,7 +58,7 @@ def lz4_block(src, size):
     return bytes(dst)
 
 
-def iter_nso_segments(path):
+def iter_nso_segments(path, decode=lz4_block):
     """Yield decoded segments without loading the entire NSO file at once."""
     with open(path, "rb") as f:
         header = f.read(0x100)
@@ -78,7 +78,7 @@ def iter_nso_segments(path):
             segment = f.read(csize)
             if len(segment) != csize:
                 raise ValueError("truncated NSO segment")
-            yield lz4_block(segment, size) if flags & (1 << s) else segment
+            yield decode(segment, size) if flags & (1 << s) else segment
 
 
 def nso_segments(path):

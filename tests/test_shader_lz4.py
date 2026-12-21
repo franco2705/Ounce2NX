@@ -1,5 +1,8 @@
 """Check the shader extractor's portable LZ4 fallback."""
+import hashlib
 import importlib.util
+import struct
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -10,6 +13,29 @@ SPEC.loader.exec_module(extract)
 
 
 class ShaderLz4Tests(unittest.TestCase):
+    def test_nso_image_offsets_hashes_and_bounds(self):
+        header = bytearray(0x100)
+        header[:4] = b"NSO0"
+        struct.pack_into("<I", header, 0xc, 8)
+        for i in range(3):
+            struct.pack_into("<III", header, 0x10 + 16 * i, 0x100 + 4 * i, 0x1000 * i, 4)
+            struct.pack_into("<I", header, 0x60 + 4 * i, 4)
+        header[0xa0:0xc0] = hashlib.sha256(b"abcd").digest()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "main"
+            path.write_bytes(header + b"abcdefghijkl")
+            image = extract.nso_image(path)
+            self.assertEqual(image[:4], b"abcd")
+            self.assertEqual(image[0x1000:0x1004], b"efgh")
+            self.assertEqual(image[0x2000:0x2004], b"ijkl")
+            path.write_bytes(header + b"Xbcdefghijkl")
+            with self.assertRaises(ValueError):
+                extract.nso_image(path)
+            struct.pack_into("<I", header, 0x34, 0xfffff000)
+            path.write_bytes(header + b"abcdefghijkl")
+            with self.assertRaises(ValueError):
+                extract.nso_image(path)
+
     def test_overlapping_and_truncated_blocks(self):
         self.assertEqual(extract._lz4_py(b"\x3fabc\x03\x00\xff\x02", 279),
                          (b"abc" * 93))
