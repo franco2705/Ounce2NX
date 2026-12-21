@@ -26,5 +26,19 @@ int main(void)
     assert(o2n_config_reset(&cfg, NULL, path));
     assert(access(path, F_OK) != 0);
     assert(o2n_config_reset(&cfg, NULL, path)); /* already absent */
+    /* Overflow must not be accepted as UINT64_MAX by strtoull. */
+    O2nGameInfo gi;
+    f = fopen(path, "w");
+    assert(f);
+    fputs("title_id = 0x10000000000000000\n", f);
+    fclose(f);
+    assert(!o2n_game_info_load(&gi, path));
+    f = fopen(path, "w");
+    assert(f);
+    fputs("title_id = 0xffffffffffffffff\n", f);
+    fclose(f);
+    assert(o2n_game_info_load(&gi, path));
+    assert(gi.title_id == UINT64_MAX);
+    assert(remove(path) == 0);
     assert(rmdir(dir) == 0);
 }

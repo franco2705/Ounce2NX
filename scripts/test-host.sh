@@ -35,7 +35,7 @@ fi
 "$tmp/nso"
 "$cc" "${flags[@]}" src/common/romfs.c src/common/util.c tests/test_romfs.c -o "$tmp/romfs"
 "$tmp/romfs"
-"$cc" "${flags[@]}" -ffunction-sections -fdata-sections -Wl,--gc-sections src/common/config.c src/common/util.c tests/test_config_reset.c -o "$tmp/config_reset"
+"$cc" "${flags[@]}" -ffunction-sections -fdata-sections -Wl,--gc-sections src/common/config.c src/common/util.c src/common/patch.c src/common/bisect.c src/common/peek.c tests/test_config_reset.c -o "$tmp/config_reset"
 "$tmp/config_reset"
 "$cc" "${flags[@]}" src/common/util.c tests/test_util_format.c -o "$tmp/util_format"
 "$cc" "${flags[@]}" src/common/slab.c tests/test_slab.c -o "$tmp/slab"

@@ -209,8 +209,9 @@ static bool parse_u64(const char *v, uint64_t *out)
         return false;
     }
     char *end = NULL;
+    errno = 0;
     unsigned long long x = strtoull(v, &end, 0);
-    if (!end || *end) {
+    if (errno == ERANGE || !end || end == v || *end) {
         return false;
     }
     *out = x;
