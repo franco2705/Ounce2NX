@@ -173,8 +173,9 @@ static bool read_ini(const char *path, Ini *ini)
         char *val = trim(eq + 1);
         if (strcmp(key, "title_id") == 0 && *val && *val != '-') {
             char *end = NULL;
+            errno = 0;
             unsigned long long x = strtoull(val, &end, 0);
-            if (end && !*end) {
+            if (errno != ERANGE && end && end != val && !*end) {
                 ini->title_id = x;
             }
         } else if (strcmp(key, "game_version") == 0) {
