@@ -29,6 +29,26 @@ class NsoTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     nso.lz4_block(data, size)
 
+    def test_stock_marker_across_segments_and_late_errors(self):
+        marker = nso.STOCK_UAM_TEXT
+        chunks = (marker[:10], b"", marker[10:])
+        header = bytearray(0x100)
+        header[:4] = b"NSO0"
+        offset = len(header)
+        for i, chunk in enumerate(chunks):
+            struct.pack_into("<I", header, 0x10 + 0x10 * i, offset)
+            struct.pack_into("<I", header, 0x18 + 0x10 * i, len(chunk))
+            struct.pack_into("<I", header, 0x60 + 4 * i, len(chunk))
+            offset += len(chunk)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.nso"
+            path.write_bytes(header + b"".join(chunks))
+            self.assertTrue(nso.built_with_stock_uam(path))
+            struct.pack_into("<I", header, 0x68, 0xffffffff)
+            path.write_bytes(header + b"".join(chunks))
+            with self.assertRaises(ValueError):
+                nso.built_with_stock_uam(path)
+
     def test_truncated_nso_segment(self):
         header = bytearray(0x100)
         header[:4] = b"NSO0"
