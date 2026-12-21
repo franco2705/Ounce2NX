@@ -1523,17 +1523,16 @@ def compile_all(opts, comp, todo):
     c = Compiler(opts)
     os.makedirs(os.path.join(opts.work, "tmp"), exist_ok=True)
     groups = collections.defaultdict(list)
-    size, hashes = {}, {}
+    size = {}
     for j in todo:
         data = require_glsl(opts, j["key"])
         size[j["key"]] = len(data)
         # uam receives the stage separately via -s. Identical text compiled
         # for different stages can produce different machine code.
-        hashes[j["key"]] = hashlib.sha1(data).hexdigest()
-        groups[(hashes[j["key"]], j["stage"],
+        groups[(hashlib.sha1(data).hexdigest(), j["stage"],
                 opts.maxregs.get(j["key"], 0))].append(j)
-    ordered_groups = sorted(groups.values(), key=lambda g: -size[g[0]["key"]])
-    reps = [g[0] for g in ordered_groups]
+    ordered_groups = sorted(groups.items(), key=lambda item: -size[item[1][0]["key"]])
+    reps = [group[0] for _, group in ordered_groups]
     lab = getattr(opts, "label", "")
     print("o2n_shbuild: %s%d shaders, %d distinct GLSL sources (compiled once each; earlier "
           "results with the same source and uam are reused)" % (lab, len(todo), len(reps)),
@@ -1546,17 +1545,18 @@ def compile_all(opts, comp, todo):
     with cf.ThreadPoolExecutor(opts.j) as ex:
         # Saved results first: they take no time, so the time left is
         # judged by the sources uam really compiles.
-        def reuse_group(group):
+        def reuse_group(item):
             # A previous build may have cached a different member of this
-            # group. Prefer any valid result to starting uam again.
+            # group. The grouping key already holds their shared source hash.
+            group_key, group = item
             for job in group:
-                result = c.reused(job, hashes[job["key"]])
+                result = c.reused(job, group_key[0])
                 if result:
                     return job, result
             return group[0], None
 
         todo_c = []
-        for group, (j, r) in zip(ordered_groups, ex.map(reuse_group, ordered_groups)):
+        for (_, group), (j, r) in zip(ordered_groups, ex.map(reuse_group, ordered_groups)):
             if r:
                 if group[0] is not j:
                     group.remove(j)
