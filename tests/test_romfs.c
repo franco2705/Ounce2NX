@@ -3,6 +3,7 @@
 #include "o2n/util.h"
 
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
 static void test_overlay_lookup(void)
@@ -53,8 +54,47 @@ static void test_overlay_lookup(void)
     }
 }
 
+static void test_shuffled_build(void)
+{
+    enum { COUNT = 1024 };
+    static char paths[COUNT][64];
+    static const char *names[COUNT], *shuffled_names[COUNT];
+    static O2nRomfsEntry ordered[COUNT], shuffled[COUNT];
+    uint32_t random = 12345;
+    for (unsigned i = 0; i < COUNT; i++) {
+        snprintf(paths[i], sizeof(paths[i]), "group%u/%c%u/file%04u.bin",
+                 i % 17, "!-az"[i % 4], i % 11, i);
+        names[i] = paths[i];
+        ordered[i] = (O2nRomfsEntry){paths[i], i + 1, false};
+        shuffled[i] = ordered[i];
+    }
+    for (unsigned i = COUNT - 1; i > 0; i--) {
+        random = random * 1664525u + 1013904223u;
+        unsigned j = random % (i + 1);
+        O2nRomfsEntry tmp = shuffled[i];
+        shuffled[i] = shuffled[j];
+        shuffled[j] = tmp;
+    }
+    for (unsigned i = 0; i < COUNT; i++) shuffled_names[i] = shuffled[i].path;
+    O2nRomfsImage a, b;
+    char error[128];
+    assert(o2n_romfs_build(ordered, COUNT, &a, error, sizeof(error)) == 0);
+    assert(o2n_romfs_build(shuffled, COUNT, &b, error, sizeof(error)) == 0);
+    assert(a.meta_size == b.meta_size && a.size == b.size);
+    assert(memcmp(a.header, b.header, sizeof(a.header)) == 0);
+    assert(memcmp(a.meta, b.meta, a.meta_size) == 0);
+    for (unsigned i = 0; i < COUNT; i++) {
+        const O2nRomfsFile *x = o2n_romfs_find_file(&a, names, paths[i]);
+        const O2nRomfsFile *y = o2n_romfs_find_file(&b, shuffled_names, paths[i]);
+        assert(x && y && x->size == i + 1 && y->size == x->size && y->offset == x->offset);
+    }
+    o2n_romfs_free(&a);
+    o2n_romfs_free(&b);
+}
+
 int main(void)
 {
+    test_shuffled_build();
     test_overlay_lookup();
     O2nRomfsImage img;
     O2nRomfsSpan span;
