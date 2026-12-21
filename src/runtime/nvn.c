@@ -42,6 +42,7 @@
 #include "o2n/rpace.h"
 #include "o2n/util.h"
 #include "o2n/ctl_hash.h"
+#include "o2n/gpu_grains.h"
 
 NvnState g_nvn;
 NvnCensus g_nvn_census[NVN_CENSUS_POOLS];
@@ -1520,6 +1521,9 @@ static uint64_t g_raw_init_done, g_raw_init_bytes, g_raw_init_again, g_raw_init_
 
 static RawTex g_raw[RAW_MAX];
 static uint32_t g_raw_n;
+/* A conservative filter for GPU-copy diagnostics. Removed textures leave
+   their bits set until shutdown; a miss never needs the candidate lock. */
+static O2nGpuGrains g_raw_gpu_grains;
 static O2nSpin g_raw_lock = O2N_SPIN_INIT;
 /* Candidates by their pool's slot (0: a slot out of range), so that a flush
    of a pool with none walks nothing: a game may hold thousands of
@@ -1731,7 +1735,8 @@ static void raw_remove(uint32_t i)
         __atomic_store_n(&h->raw, 0, __ATOMIC_RELAXED);
     }
     __atomic_fetch_sub(&g_raw_in_pool[raw_pool_ix(g_raw[i].pool_slot)], 1, __ATOMIC_RELAXED);
-    g_raw[i] = g_raw[--g_raw_n];
+    uint32_t last = __atomic_sub_fetch(&g_raw_n, 1, __ATOMIC_RELEASE);
+    g_raw[i] = g_raw[last];
 }
 
 /* Whether candidate o, converted at its init, still holds what it was left
@@ -1784,12 +1789,15 @@ static bool raw_add(const NvnTex *t, bool at_init, uint64_t skip)
         g_raw_full++;
         raw_remove(0);
     }
-    g_raw[g_raw_n++] = (RawTex){.slot = t->slot,
+    o2n_gpu_grains_note(&g_raw_gpu_grains, t->gpu, t->storage_size - skip);
+    uint32_t at = g_raw_n;
+    g_raw[at] = (RawTex){.slot = t->slot,
                                 .pool_slot = p->slot,
                                 .off = off + skip,
                                 .end = off + t->storage_size,
                                 .gpu = t->gpu,
                                 .base = off};
+    __atomic_store_n(&g_raw_n, at + 1, __ATOMIC_RELEASE);
     __atomic_fetch_add(&g_raw_in_pool[raw_pool_ix(p->slot)], 1, __ATOMIC_RELAXED);
     g_raw_made++;
     __atomic_store_n(&h->raw, 1, __ATOMIC_RELAXED);
@@ -2039,13 +2047,15 @@ static void raw_flush(const NvnPool *p, int64_t off, size_t n)
    not converted. Logged. */
 static void raw_copy(uint64_t dst, size_t n)
 {
-    if (!__atomic_load_n(&g_raw_n, __ATOMIC_RELAXED)) {
+    if (!__atomic_load_n(&g_raw_n, __ATOMIC_ACQUIRE) ||
+        !o2n_gpu_grains_maybe(&g_raw_gpu_grains, dst, n)) {
         return;
     }
     o2n_spin_lock(&g_raw_lock);
     for (uint32_t i = 0; i < g_raw_n; i++) {
         const RawTex *e = &g_raw[i];
-        if (e->gpu && dst < e->gpu + (e->end - e->off) && dst + n > e->gpu) {
+        if (e->gpu && (dst >= e->gpu ? dst - e->gpu < e->end - e->off
+                                     : e->gpu - dst < n)) {
             if (g_raw_copies++ < RAW_LOG_FIRST) {
                 O2N_INFO("NVN: texture %u: a GPU buffer copy (0x%lx bytes) writes into its "
                          "storage; Switch 2 tiled data on that path is not converted",
