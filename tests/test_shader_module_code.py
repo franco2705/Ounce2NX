@@ -33,6 +33,21 @@ class ShaderModuleCodeTests(unittest.TestCase):
             self.assertIsNone(build.module_code(path))
             self.assertIsNone(build.module_code(path.with_name("missing")))
 
+class ShaderModuleRuleTests(unittest.TestCase):
+    def test_rules_share_module_read(self):
+        from unittest.mock import patch
+        changes = build.UamChanges.__new__(build.UamChanges)
+        changes.learned = {}
+        rules = [[("module", build.neg_add_code), ("module", build.branch_to_start_code)]]
+        changes.steps = lambda _: rules
+        changes.id_of = lambda *_: "old"
+        with patch.object(build, "module_code", return_value=(0, bytes(32))) as read:
+            self.assertTrue(changes.keeps({"rc": 0}, b"", "module"))
+            read.assert_called_once_with("module")
+        with patch.object(build, "module_code", return_value=None) as read:
+            self.assertFalse(changes.keeps({"rc": 0}, b"", "module"))
+            read.assert_called_once_with("module")
+
 
 if __name__ == "__main__":
     unittest.main()
