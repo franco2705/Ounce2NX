@@ -3,8 +3,42 @@
 
 #include <assert.h>
 
+static void test_streak_reference(void)
+{
+    O2nSgtCount c = {0};
+    unsigned over = 0, under = 0;
+    bool shrunk = false;
+    uint32_t seed = 0x12345678;
+    for (unsigned i = 0; i < 100000; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        uint64_t ns = (seed >> 16) % 120;
+        int expected = -1;
+        if (ns > 100) {
+            under = 0;
+            if (++over == 3) {
+                over = 0;
+                shrunk = true;
+                expected = 0;
+            }
+        } else if (ns < 80) {
+            over = 0;
+            if (++under == 2) {
+                under = 0;
+                if (shrunk) {
+                    expected = 1;
+                }
+            }
+        } else {
+            over = under = 0;
+        }
+        assert(o2n_sgt_step(&c, ns, 100, 80, 3, 2) == expected);
+        assert(c.shrunk == shrunk);
+    }
+}
+
 int main(void)
 {
+    test_streak_reference();
     O2nRepeat repeat = {0};
     assert(o2n_repeat_age(&repeat, 17, 1) == UINT32_MAX);
     assert(!o2n_repeat_seen(&repeat, 17, 1));
