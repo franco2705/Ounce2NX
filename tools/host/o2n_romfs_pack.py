@@ -213,39 +213,46 @@ def build(src, out, log=print, skip=()):
 
 
 def read_index(path):
-    """(part sizes, [(path, offset, size, is a folder)]) of an index; Error
-    for a damaged one. The same checks as the runtime's parser."""
+    """Read an index incrementally, rejecting damaged or trailing data."""
     with open(path, "rb") as f:
-        d = f.read()
-    if len(d) < 0x18 or d[:8] != MAGIC:
-        raise Error("%s: not a packed RomFS index" % path)
-    count, nparts, total = struct.unpack_from("<IIQ", d, 8)
-    if not 0 < nparts <= PART_MAX or len(d) < 0x18 + 8 * nparts or count > MAX_ENTRIES:
-        raise Error("%s: bad counts" % path)
-    sizes = list(struct.unpack_from("<%dQ" % nparts, d, 0x18))
-    if sum(sizes) != total or any(not 0 < s < 1 << 32 for s in sizes):
-        raise Error("%s: the part sizes do not add up" % path)
-    at, out = 0x18 + 8 * nparts, []
-    for i in range(count):
-        at += -at % 8
-        if at + 20 > len(d):
-            raise Error("%s: entry %d is cut short" % (path, i))
-        off, size, flags, n = struct.unpack_from("<QQHH", d, at)
-        if n >= PATH_MAX or n > len(d) - at - 20:
-            raise Error("%s: entry %d has a bad path length" % (path, i))
-        try:
-            rel = d[at + 20:at + 20 + n].decode("utf-8")
-        except UnicodeDecodeError as e:
-            raise Error("%s: entry %d has an invalid UTF-8 path" % (path, i)) from e
-        is_dir = bool(flags & DIR_FLAG)
-        if (flags & ~DIR_FLAG or "\0" in rel or
-                any(part in ("", ".", "..") for part in rel.split("/")) or
-                (is_dir and (off or size)) or (not is_dir and off + size > total)):
-            raise Error("%s: entry %d is damaged" % (path, i))
-        out.append((rel, off, size, is_dir))
-        at += 20 + n
-    if at != len(d):
-        raise Error("%s: bytes after the last entry" % path)
+        header = f.read(0x18)
+        if len(header) < 0x18 or header[:8] != MAGIC:
+            raise Error("%s: not a packed RomFS index" % path)
+        count, nparts, total = struct.unpack_from("<IIQ", header, 8)
+        if not 0 < nparts <= PART_MAX or count > MAX_ENTRIES:
+            raise Error("%s: bad counts" % path)
+        parts = f.read(8 * nparts)
+        if len(parts) != 8 * nparts:
+            raise Error("%s: bad counts" % path)
+        sizes = list(struct.unpack("<%dQ" % nparts, parts))
+        if sum(sizes) != total or any(not 0 < s < 1 << 32 for s in sizes):
+            raise Error("%s: the part sizes do not add up" % path)
+        at, out = 0x18 + 8 * nparts, []
+        for i in range(count):
+            padding = -at % 8
+            f.read(padding)
+            entry = f.read(20)
+            if len(entry) != 20:
+                raise Error("%s: entry %d is cut short" % (path, i))
+            off, size, flags, n = struct.unpack("<QQHH", entry)
+            if n >= PATH_MAX:
+                raise Error("%s: entry %d has a bad path length" % (path, i))
+            name = f.read(n)
+            if len(name) != n:
+                raise Error("%s: entry %d has a bad path length" % (path, i))
+            try:
+                rel = name.decode("utf-8")
+            except UnicodeDecodeError as e:
+                raise Error("%s: entry %d has an invalid UTF-8 path" % (path, i)) from e
+            is_dir = bool(flags & DIR_FLAG)
+            if (flags & ~DIR_FLAG or "\0" in rel or
+                    any(part in ("", ".", "..") for part in rel.split("/")) or
+                    (is_dir and (off or size)) or (not is_dir and off + size > total)):
+                raise Error("%s: entry %d is damaged" % (path, i))
+            out.append((rel, off, size, is_dir))
+            at += padding + 20 + n
+        if f.read(1):
+            raise Error("%s: bytes after the last entry" % path)
     return sizes, out
 
 
