@@ -2546,10 +2546,12 @@ def carry_modules(old, new):
 
 
 def file_hash(path):
+    """Hash a file with bounded memory, or return None if it cannot be read."""
     h = hashlib.sha1()
     try:
         with open(path, "rb") as f:
-            h.update(f.read())
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
     except OSError:
         return None
     return h.hexdigest()
