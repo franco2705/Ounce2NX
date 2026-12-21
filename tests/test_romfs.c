@@ -4,6 +4,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void test_overlay_lookup(void)
@@ -54,6 +55,11 @@ static void test_overlay_lookup(void)
     }
 }
 
+static int compare_entries(const void *a, const void *b)
+{
+    return strcmp(((const O2nRomfsEntry *)a)->path, ((const O2nRomfsEntry *)b)->path);
+}
+
 static void test_shuffled_build(void)
 {
     enum { COUNT = 1024 };
@@ -64,10 +70,11 @@ static void test_shuffled_build(void)
     for (unsigned i = 0; i < COUNT; i++) {
         snprintf(paths[i], sizeof(paths[i]), "group%u/%c%u/file%04u.bin",
                  i % 17, "!-az"[i % 4], i % 11, i);
-        names[i] = paths[i];
         ordered[i] = (O2nRomfsEntry){paths[i], i + 1, false};
-        shuffled[i] = ordered[i];
     }
+    qsort(ordered, COUNT, sizeof(ordered[0]), compare_entries);
+    for (unsigned i = 0; i < COUNT; i++) names[i] = ordered[i].path;
+    memcpy(shuffled, ordered, sizeof(ordered));
     for (unsigned i = COUNT - 1; i > 0; i--) {
         random = random * 1664525u + 1013904223u;
         unsigned j = random % (i + 1);
