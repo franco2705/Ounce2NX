@@ -960,6 +960,13 @@ def read_glsl(opts, key):
     return None
 
 
+def require_glsl(opts, key):
+    data = read_glsl(opts, key)
+    if data is None:
+        die("missing GLSL source for %s; translate it before compiling" % key)
+    return data
+
+
 def has_glsl(opts, key):
     """Whether a translation left a nonempty source and its metadata."""
     root = os.path.join(opts.work, "glsl", key)
@@ -1434,6 +1441,8 @@ class Compiler:
         if not isinstance(m, dict):
             return None
         data = read_glsl(self.opts, key)
+        if data is None:
+            return None
         dst = os.path.join(w, "dksh", key + ".dksh")
         h = hashlib.sha1(data).hexdigest()
         cap = self.opts.maxregs.get(key, 0)
@@ -1457,7 +1466,7 @@ class Compiler:
         """compile() running uam."""
         key, st = job["key"], job["stage"]
         w = self.opts.work
-        data = read_glsl(self.opts, key)
+        data = require_glsl(self.opts, key)
         dst = os.path.join(w, "dksh", key + ".dksh")
         memo = os.path.join(w, "comp", key + ".json")
         h = hashlib.sha1(data).hexdigest()
@@ -1509,7 +1518,7 @@ def compile_all(opts, comp, todo):
     groups = collections.defaultdict(list)
     size = {}
     for j in todo:
-        data = read_glsl(opts, j["key"])
+        data = require_glsl(opts, j["key"])
         size[j["key"]] = len(data)
         # uam receives the stage separately via -s. Identical text compiled
         # for different stages can produce different machine code.
