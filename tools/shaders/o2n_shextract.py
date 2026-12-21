@@ -682,16 +682,30 @@ def linkdata_shaders(path, label, found):
     """A LINKDATA archive: its index has 32-byte entries {u64 offset, u64
     inflated length, u64 stored length, u64 compressed}; each entry is read
     like a loose file (Koei Tecmo's chunked zlib when compressed)."""
-    with open(linkdata_index(path), "rb") as f:
+    index = linkdata_index(path)
+    if index is None:
+        found.skipped["LINKDATA index missing"] += 1
+        return
+    with open(index, "rb") as f:
         idx = f.read()
-    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
-        for i in range(len(idx) // 32):
-            off, n, stored, comp = struct.unpack_from("<QQQQ", idx, i * 32)
-            if not n:
-                continue
-            e = d[off:off + (stored if comp else n)]
-            z = kt_gz(e)
-            scan_blob(z if z is not None else e, "%s#%d" % (label, i), found)
+    if len(idx) % 32:
+        found.skipped["LINKDATA index has a partial entry"] += 1
+    with open(path, "rb") as f:
+        size = f.seek(0, 2)
+        if not size:
+            return
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
+            for i in range(len(idx) // 32):
+                off, n, stored, comp = struct.unpack_from("<QQQQ", idx, i * 32)
+                if not n:
+                    continue
+                length = stored if comp else n
+                if off > size or length > size - off or not length:
+                    found.skipped["LINKDATA entry outside the file"] += 1
+                    continue
+                e = d[off:off + length]
+                z = kt_gz(e)
+                scan_blob(z if z is not None else e, "%s#%d" % (label, i), found)
 
 
 # --- files ---------------------------------------------------------------------------
