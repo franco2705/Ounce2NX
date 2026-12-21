@@ -340,12 +340,21 @@ def module_code(path):
     starts after the program's 0x50-byte header (compute has none)."""
     try:
         with open(path, "rb") as f:
-            b = f.read()
-        code_at, size, poff = struct.unpack_from("<III", b, 8)
-        ptype, entry = struct.unpack_from("<II", b, poff)
-        seg = b[code_at:code_at + size]
-        if len(seg) != size or size % 8 or entry >= size:
-            return None
+            head = f.read(20)
+            code_at, size, poff = struct.unpack_from("<III", head, 8)
+            if not size or size % 8:
+                return None
+            end = f.seek(0, os.SEEK_END)
+            if code_at > end or size > end - code_at or poff > end or end - poff < 8:
+                return None
+            f.seek(poff)
+            ptype, entry = struct.unpack("<II", f.read(8))
+            if entry >= size:
+                return None
+            f.seek(code_at)
+            seg = f.read(size)
+            if len(seg) != size:
+                return None
         return entry + (0 if ptype == 5 else 0x50), seg
     except (OSError, struct.error):
         return None
