@@ -218,15 +218,22 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
         dirs[u++] = dirs[i];
     }
     nd = u;
-    qsort(files, nf, sizeof(Node), by_path);
+    /* Files were emitted in ordered[] path order. full_path adds the same
+       leading slash to each, so they are already sorted by by_path. */
     for (uint32_t i = 1; i < nf; i++) {
         if (strcmp(files[i - 1].path, files[i].path) == 0) {
             o2n_snprintf(err, errsz, "RomFS path \"%s\" twice", files[i].path);
             goto out;
         }
     }
+    /* Both arrays are sorted. Merge their paths to detect file/directory
+       collisions without a binary search for every file. */
+    uint32_t di = 0;
     for (uint32_t i = 0; i < nf; i++) {
-        if (find_dir(dirs, nd, files[i].path, strlen(files[i].path)) != NONE) {
+        while (di < nd && strcmp(dirs[di].path, files[i].path) < 0) {
+            di++;
+        }
+        if (di < nd && strcmp(dirs[di].path, files[i].path) == 0) {
             o2n_snprintf(err, errsz, "RomFS path \"%s\" is a file and a directory", files[i].path);
             goto out;
         }
@@ -247,11 +254,18 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
         d->entry_offset = dir_table;
         dir_table += DIR_ENTRY + align4(d->name_len);
     }
+    uint32_t last_parent = NONE, parent_len = 0;
     for (uint32_t i = 0; i < nf; i++) {
         Node *f = &files[i];
         set_name(f);
         f->sibling = NONE;
-        f->parent = find_dir(dirs, nd, f->path, f->name_off - 1);
+        uint32_t len = f->name_off - 1;
+        if (last_parent == NONE || len != parent_len ||
+            memcmp(dirs[last_parent].path, f->path, len) != 0) {
+            last_parent = find_dir(dirs, nd, f->path, len);
+            parent_len = len;
+        }
+        f->parent = last_parent;
         if (f->parent == NONE) {
             o2n_snprintf(err, errsz, "RomFS file \"%s\" has no parent", f->path);
             goto out;
