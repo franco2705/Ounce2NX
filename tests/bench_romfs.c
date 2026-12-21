@@ -35,6 +35,25 @@ int main(void)
     if (getrusage(RUSAGE_SELF, &usage) == 0) {
         printf("Peak RSS: %ld (KiB on Linux)\n", usage.ru_maxrss);
     }
+    /* Measure the fallback on the same entries in reverse order. The
+       generated image must have identical metadata regardless of input order. */
+    O2nRomfsEntry *reversed = calloc(count, sizeof(*reversed));
+    if (!reversed) return 1;
+    for (unsigned i = 0; i < count; i++) reversed[i] = entries[count - 1u - i];
+    O2nRomfsImage other;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    if (o2n_romfs_build(reversed, count, &other, error, sizeof(error))) {
+        fprintf(stderr, "%s\n", error);
+        return 1;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    printf("Reversed input build: %.3f ms\n",
+           (b.tv_sec - a.tv_sec) * 1000.0 + (b.tv_nsec - a.tv_nsec) / 1e6);
+    if (image.meta_size != other.meta_size ||
+        memcmp(image.header, other.header, sizeof(image.header)) ||
+        memcmp(image.meta, other.meta, image.meta_size)) return 1;
+    o2n_romfs_free(&other);
+    free(reversed);
     const char **names = calloc(count, sizeof(*names));
     if (!names) return 1;
     for (unsigned i = 0; i < count; i++) names[i] = paths[i];
