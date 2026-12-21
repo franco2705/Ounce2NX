@@ -45,6 +45,24 @@ class ShaderLz4Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 extract.nso_image(path)
 
+    def test_short_final_idrk_lz4_block(self):
+        block = struct.pack("<H", 2) + bytes(8) + b"\x10A"
+        with patch.object(extract, "lz4_block", extract._lz4_py):
+            self.assertEqual(extract.idrk_data(block, 0, len(block), 0x500000), b"A")
+        with self.assertRaises(ValueError):
+            extract._lz4_checked(b"\x10A", 0x4000)
+        with self.assertRaises(ValueError):
+            extract.idrk_data(block[:-1], 0, len(block) - 1, 0x500000)
+
+    def test_invalid_idrk_bounds(self):
+        header = bytearray(0x30)
+        header[:8] = extract.IDRK
+        struct.pack_into("<QQ", header, 8, 0x30, 1)
+        with self.assertRaises(ValueError):
+            list(extract.idrk_entries(header))
+        with self.assertRaises(ValueError):
+            list(extract.idrk_entries(b"prefix" + extract.IDRK))
+
     def test_overlapping_and_truncated_blocks(self):
         self.assertEqual(extract._lz4_py(b"\x3fabc\x03\x00\xff\x02", 279),
                          (b"abc" * 93))

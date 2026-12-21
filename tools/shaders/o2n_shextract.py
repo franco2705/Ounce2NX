@@ -107,7 +107,12 @@ TAKEN = set(STAGES)
 
 # Share the checked, overlap-aware decoder with the NSO build tools.
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
-from o2n_nso import iter_nso_file, lz4_block as _lz4_py  # noqa: E402
+from o2n_nso import iter_nso_file, lz4_block as _lz4_checked  # noqa: E402
+
+
+def _lz4_py(src, size):
+    # Some containers supply a maximum block size for the final block.
+    return _lz4_checked(src, size, exact=False)
 
 
 try:
@@ -542,14 +547,16 @@ def idrk_entries(d):
     (+0x2c), parameters, then the stored data at the end of the entry. .fdata
     files start with 'PDRK0000' and u64 0x10. -> (data start, end, flags)."""
     o = 0
-    while o + 0x30 <= len(d):
+    while o < len(d):
         if d[o:o + 8] != IDRK:
             o = d.find(IDRK, o)
             if o < 0:
                 return
+        if len(d) - o < 0x30:
+            raise ValueError("IDRK entry header is cut short")
         esz, csz = struct.unpack_from("<QQ", d, o + 8)
-        if not esz:
-            return
+        if esz < 0x30 or esz > len(d) - o or csz > esz - 0x30:
+            raise ValueError("IDRK entry has invalid bounds")
         yield o + esz - csz, o + esz, struct.unpack_from("<I", d, o + 0x2C)[0]
         o += esz
 
@@ -559,12 +566,16 @@ def idrk_data(d, a, b, flags, head=0):
     zlib stream. 0x400000: chunks of u16 stored length, 8 bytes, the stream;
     LZ4 blocks when 0x100000 is set too (each at most 0x4000 inflated). A zero
     length ends. Anything else is stored. head: only the first bytes."""
+    if not 0 <= a <= b <= len(d):
+        raise ValueError("IDRK data outside entry")
     if not flags & 0x500000:
         return d[a:min(b, a + head) if head else b]
     new, lz4b = flags & 0x400000, flags & 0x500000 == 0x500000
     out = []
     while a + 4 <= b:
         if new:
+            if b - a < 10:
+                raise ValueError("IDRK chunk header is cut short")
             cs = struct.unpack_from("<H", d, a)[0]
             a += 10
         else:
@@ -572,6 +583,8 @@ def idrk_data(d, a, b, flags, head=0):
             a += 4
         if not cs:
             break
+        if cs > b - a:
+            raise ValueError("IDRK chunk is cut short")
         if lz4b:
             r = lz4_block(d[a:a + cs], 0x4000)
         elif head:

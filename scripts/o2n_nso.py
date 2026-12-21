@@ -6,8 +6,8 @@ its segments, and whether it was built with the stock uam."""
 STOCK_UAM_TEXT = b"built without Ounce2NX's uam"
 
 
-def lz4_block(src, size):
-    """An LZ4 block, decompressed (the NSO's segments; stdlib only)."""
+def lz4_block(src, size, *, exact=True):
+    """Decode an LZ4 block, requiring size bytes unless size is a maximum."""
     dst = bytearray()
     i, n = 0, len(src)
     if size < 0:
@@ -53,7 +53,7 @@ def lz4_block(src, size):
             repeats, tail = divmod(ml, off)
             dst += pattern * repeats
             dst += pattern[:tail]
-    if len(dst) != size:
+    if exact and len(dst) != size:
         raise ValueError("LZ4 block of the wrong size")
     return bytes(dst)
 
