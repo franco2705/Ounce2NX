@@ -228,13 +228,13 @@ def glslc_sections(d, h):
     u32 type (0: GPU code)}, then +0x30 control offset, +0x34 code offset
     (from the section's data), +0x38 code length, +0x3c control length.
     None when the output is not NVN2 or a header does not fit."""
-    if h + 0x68 > len(d):
+    if h < 0 or h + 0x68 > len(d):
         return None
     w = lambda o: struct.unpack_from("<I", d, h + o)[0]  # noqa: E731
     if w(0x30) != NVN2_VERSION or w(0x44):
         return None
     size, n = w(0x5C), w(0x64)
-    if not 0 < size <= len(d) - h or not 0 < n <= 16 or h + 0xA8 + 0x98 * n > len(d):
+    if not 0 < size <= len(d) - h or not 0 < n <= 16 or 0xA8 + 0x98 * n > size:
         return None
     secs = []
     for i in range(n):
