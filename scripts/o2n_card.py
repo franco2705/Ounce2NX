@@ -67,8 +67,20 @@ def sample_offsets(size):
     return [(k * step, SAMPLE) for k in range(8)]
 
 
+def checked_range(path, base, size):
+    """Validate a local file range before opening any destination."""
+    length = os.path.getsize(path)
+    if size is None:
+        size = length - base
+    if base < 0 or size < 0 or base > length or size > length - base:
+        raise CardError("invalid range for %s: offset %d, size %d, file size %d" %
+                        (path, base, size, length))
+    return size
+
+
 def copy_range(src, base, size, dst, progress=None):
     """size bytes of the file src from base into a new file dst."""
+    size = checked_range(src, base, size)
     with open(src, "rb") as f, open(dst, "wb") as o:
         f.seek(base)
         left = size
@@ -192,7 +204,7 @@ class Card:
         path.part, checked; nothing when path holds them already. Returns the
         size."""
         path = owned(path)
-        size = os.path.getsize(local) - base if size is None else size
+        size = checked_range(local, base, size)
         check = self.checks[1 if full else 0]
         if self.same(local, base, size, path, full):
             # Counted as done, so a progress (the app's bar) moves while
