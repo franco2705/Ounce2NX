@@ -170,7 +170,7 @@ int o2n_sgt_step(O2nSgtCount *c, uint64_t ns, uint64_t over, uint64_t under, uin
         c->count = (c->count < 0 ? c->count : 0) - 1;
         side = c->count <= -(int32_t)over_n ? 0 : -1;
     } else if (ns < under) {
-        c->count++;
+        c->count = (c->count > 0 ? c->count : 0) + 1;
         side = c->count >= (int32_t)under_n ? 1 : -1;
     } else {
         c->count = 0;

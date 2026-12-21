@@ -35,6 +35,8 @@ fi
 "$tmp/nso"
 "$cc" "${flags[@]}" -ffunction-sections -fdata-sections -Wl,--gc-sections src/common/content.c src/common/dump.c src/common/dlc.c src/common/remove.c src/common/util.c tests/test_content_ids.c -o "$tmp/content_ids"
 "$tmp/content_ids"
+"$cc" "${flags[@]}" src/common/pgate.c tests/test_sgt_streak.c -o "$tmp/sgt_streak"
+"$tmp/sgt_streak"
 "$cc" "${flags[@]}" src/common/starve.c tests/test_starve_ticks.c -o "$tmp/starve_ticks"
 "$tmp/starve_ticks"
 "$cc" "${flags[@]}" src/common/dlc.c src/common/util.c tests/test_dlc_indices.c -o "$tmp/dlc_indices"
