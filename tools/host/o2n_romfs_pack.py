@@ -105,16 +105,30 @@ def layout(entries):
     return offs, total, sizes
 
 
-def index_bytes(entries, offs, total, sizes):
-    out = bytearray(MAGIC + struct.pack("<IIQ", len(entries), len(sizes), total))
-    for s in sizes:
-        out += struct.pack("<Q", s)
+def index_chunks(entries, offs, total, sizes):
+    """Encode the index in bounded chunks, preserving absolute alignment."""
+    buf = bytearray(MAGIC + struct.pack("<IIQ", len(entries), len(sizes), total))
+    for size in sizes:
+        buf += struct.pack("<Q", size)
+    at = len(buf)
     for (rel, size, _, is_dir), off in zip(entries, offs):
-        out += bytes(-len(out) % 8)
-        p = rel.encode("utf-8")
-        out += struct.pack("<QQHH", off, 0 if is_dir else size, DIR_FLAG if is_dir else 0, len(p))
-        out += p
-    return bytes(out)
+        padding = -at % 8
+        buf += bytes(padding)
+        name = rel.encode("utf-8")
+        buf += struct.pack("<QQHH", off, 0 if is_dir else size,
+                           DIR_FLAG if is_dir else 0, len(name))
+        buf += name
+        at += padding + 20 + len(name)
+        if len(buf) >= 1 << 16:
+            yield bytes(buf)
+            buf.clear()
+    if buf:
+        yield bytes(buf)
+
+
+def index_bytes(entries, offs, total, sizes):
+    """Return the complete encoded index for callers that need bytes."""
+    return b"".join(index_chunks(entries, offs, total, sizes))
 
 
 def up_to_date(out, entries, offs, total, sizes):
@@ -127,10 +141,12 @@ def up_to_date(out, entries, offs, total, sizes):
         return False
     # A present index may still be truncated or contain stale entries.
     # Compare against the expected index before reusing the data parts.
-    expected = index_bytes(entries, offs, total, sizes)
     try:
         with open(os.path.join(out, INDEX), "rb") as f:
-            if f.read(len(expected) + 1) != expected:
+            for chunk in index_chunks(entries, offs, total, sizes):
+                if f.read(len(chunk)) != chunk:
+                    return False
+            if f.read(1):
                 return False
     except OSError:
         return False
@@ -210,7 +226,8 @@ def build(src, out, log=print, skip=()):
             os.unlink(os.path.join(out, name))  # a part of an earlier, larger pack
     tmp = os.path.join(out, INDEX + ".o2n-part")
     with open(tmp, "wb") as f:
-        f.write(index_bytes(entries, offs, total, sizes))
+        for chunk in index_chunks(entries, offs, total, sizes):
+            f.write(chunk)
     os.replace(tmp, os.path.join(out, INDEX))
     with open(os.path.join(out, RECORD), "w") as f:
         json.dump({"source": os.path.abspath(src), "tree": digest(entries), "parts": sizes}, f)

@@ -13,6 +13,19 @@ SPEC.loader.exec_module(pack)
 
 
 class RomfsPackTests(unittest.TestCase):
+    def test_index_chunks_preserve_alignment(self):
+        entries = [("folder/file%05d" % i, i, 0, False) for i in range(5000)]
+        offs, total, sizes = pack.layout(entries)
+        chunks = list(pack.index_chunks(entries, offs, total, sizes))
+        self.assertGreater(len(chunks), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "index"
+            path.write_bytes(b"".join(chunks))
+            actual_sizes, actual = pack.read_index(path)
+            self.assertEqual(actual_sizes, sizes)
+            self.assertEqual(actual, [(e[0], off, e[1], False)
+                                      for e, off in zip(entries, offs)])
+
     def test_layout_rejects_oversized_parts_before_allocation(self):
         with patch.object(pack, "PART_SIZE", 32), patch.object(pack, "PART_MAX", 2):
             self.assertEqual(pack.layout([("a", 64, 0, False)]), ([0], 64, [32, 32]))
