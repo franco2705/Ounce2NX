@@ -59,10 +59,21 @@ static int by_entry_path(const void *a, const void *b)
     return strcmp((*x)->path, (*y)->path);
 }
 
-/* Adjacent sorted entries often share most of their parent directories. */
-static bool previous_has_dir(const O2nRomfsEntry *prev, const char *path, size_t len)
+/* Compare adjacent sorted paths once, even when they share many directories. */
+static size_t common_prefix(const O2nRomfsEntry *prev, const char *path)
 {
-    return prev && strncmp(prev->path, path, len) == 0 &&
+    size_t n = 0;
+    if (prev) {
+        while (path[n] && path[n] == prev->path[n]) {
+            n++;
+        }
+    }
+    return n;
+}
+
+static bool previous_has_dir(const O2nRomfsEntry *prev, size_t common, size_t len)
+{
+    return prev && len <= common &&
            (prev->path[len] == '/' || (prev->path[len] == 0 && prev->dir));
 }
 
@@ -164,10 +175,10 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
     for (uint32_t i = 0; i < count; i++) {
         const char *p = ordered[i]->path;
         const O2nRomfsEntry *prev = i ? ordered[i - 1] : NULL;
-        size_t len = strlen(p);
+        size_t len = strlen(p), common = common_prefix(prev, p);
         for (size_t k = 0; k <= len; k++) {
             if (((k < len && p[k] == '/') || (k == len && ordered[i]->dir)) &&
-                !previous_has_dir(prev, p, k)) {
+                !previous_has_dir(prev, common, k)) {
                 if (max_dirs == UINT32_MAX) {
                     free(ordered);
                     o2n_snprintf(err, errsz, "too many RomFS directories");
@@ -198,10 +209,10 @@ int o2n_romfs_build(const O2nRomfsEntry *entries, uint32_t count, O2nRomfsImage 
         const O2nRomfsEntry *entry = ordered[i];
         const O2nRomfsEntry *prev = i ? ordered[i - 1] : NULL;
         const char *p = entry->path;
-        size_t len = strlen(p);
+        size_t len = strlen(p), common = common_prefix(prev, p);
         for (size_t k = 0; k <= len; k++) {
             if (((k < len && p[k] == '/') || (k == len && entry->dir)) &&
-                !previous_has_dir(prev, p, k)) {
+                !previous_has_dir(prev, common, k)) {
                 dirs[nd++].path = full_path(p, k);
                 if (!dirs[nd - 1].path) {
                     goto out;
