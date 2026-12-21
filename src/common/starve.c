@@ -53,8 +53,9 @@ uint32_t o2n_starve_look(O2nStarve *s, const O2nStarveThread *t, uint32_t n, uin
         const bool known = time && k < O2N_STARVE_MAX && t[i].cpu != UINT64_MAX &&
                            s->cpu[k] != UINT64_MAX && t[i].cpu >= s->cpu[k];
         const uint64_t d = known ? t[i].cpu - s->cpu[k] : 0;
-        held[i] = known && d * 4 >= time * 3 ? s->held[k] + 1 : 0;
-        low[i] = known && d * 32 < time;
+        /* Compare against rounded thresholds without multiplying tick counts. */
+        held[i] = known && d >= time - time / 4 ? s->held[k] + 1 : 0;
+        low[i] = known && d <= (time - 1) / 32;
         long_held |= held[i] >= O2N_STARVE_HOLD_LOOKS;
         for (uint32_t j = 0; s->on && held[i] && j < s->nhog; j++) {
             hog_kept |= s->hog[j] == t[i].key;
