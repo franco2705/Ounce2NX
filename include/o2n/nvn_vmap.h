@@ -118,8 +118,15 @@ static inline bool o2n_vmap_kind_matches(const uint8_t *kinds, uint64_t first,
                                          uint64_t end, uint8_t kind)
 {
     if (!kinds || !kind || first >= end) return false;
-    for (uint64_t p = first; p < end; p++) {
-        if (kinds[p] != kind) return false;
+    const uint64_t expected = UINT64_C(0x0101010101010101) * kind;
+    while (end - first >= sizeof(uint64_t)) {
+        uint64_t word;
+        __builtin_memcpy(&word, kinds + first, sizeof(word));
+        if (word != expected) return false;
+        first += sizeof(word);
+    }
+    while (first < end) {
+        if (kinds[first++] != kind) return false;
     }
     return true;
 }
