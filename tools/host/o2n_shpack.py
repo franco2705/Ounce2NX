@@ -325,13 +325,18 @@ def pack_entries(path):
         if not os.path.exists(p):
             break
         with open(p, "rb") as f:
-            magic, count = f.read(8), struct.unpack("<I", f.read(8)[:4])[0]
-            if magic != MAGIC:
-                sys.exit("%s: not a shader pack" % p)
-            index = [struct.unpack_from("<QII", f.read(16)) for _ in range(count)]
-            for key, off, _size in index:
+            try:
+                _, index = read_pack_index(f, p)
+            except ValueError as e:
+                sys.exit(str(e))
+            for key, off, size in index:
                 f.seek(off)
-                st, ncb, ntx, nim, nsb = struct.unpack("<5B3x", f.read(8))
+                head = f.read(min(size, 8))
+                if len(head) != 8 or head[0] not in names:
+                    sys.exit("%s: invalid shader entry" % p)
+                st, ncb, ntx, nim, nsb = struct.unpack_from("<5B", head)
+                if 8 + 2 * (ncb + ntx + nim + nsb) > size:
+                    sys.exit("%s: truncated shader bindings" % p)
                 if not nsb:
                     continue
                 pairs = f.read(2 * (ncb + ntx + nim + nsb))
@@ -496,16 +501,16 @@ def entries_with_constants(path):
         if not os.path.exists(p):
             break
         with open(p, "rb") as f:
-            head = f.read(16)
-            if len(head) != 16 or head[:8] != MAGIC:
-                raise ValueError("%s: not a shader pack" % p)
-            count = struct.unpack_from("<I", head, 8)[0]
-            index = [struct.unpack_from("<QII", f.read(16)) for _ in range(count)]
+            _, index = read_pack_index(f, p)
             for key, off, size in index:
                 f.seek(off)
                 b = f.read(min(size, 1024))
+                if len(b) < 8:
+                    raise ValueError("%s: truncated shader entry" % p)
                 ncb, ntx, nim, nsb, _flags, nc2 = struct.unpack_from("<6B", b, 1)
                 at = (8 + 2 * (ncb + ntx + nim + nsb) + 6 * nc2 + 7) & ~7
+                if at > size:
+                    raise ValueError("%s: truncated shader bindings" % p)
                 has = module_has_constants(b[at:])
                 if has is None:
                     f.seek(off)
