@@ -12,6 +12,28 @@ spec.loader.exec_module(pack)
 
 
 class ShaderPackIndexTests(unittest.TestCase):
+    def test_excluded_entries_are_not_read(self):
+        import io
+        from unittest.mock import patch
+
+        head = pack.MAGIC + struct.pack("<II", 2, pack.PACK_SCRATCH_SET)
+        data = (head + struct.pack("<QII", 1, 48, 1000000)
+                + struct.pack("<QII", 2, 1000048, 3) + bytes(1000000) + b"abc")
+        reads = []
+
+        class Reader(io.BytesIO):
+            def read(self, size=-1):
+                reads.append(size)
+                return super().read(size)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "shaders.pack"
+            path.touch()
+            with patch("builtins.open", return_value=Reader(data)):
+                entries, _ = pack.read_pack(str(path), {"0000000000000001"})
+        self.assertEqual(entries, {"0000000000000002": b"abc"})
+        self.assertEqual(reads, [16, 32, 3])
+
     def test_module_constants_beyond_initial_window(self):
         import io
 
