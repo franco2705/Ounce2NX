@@ -165,41 +165,46 @@ def build(src, out, log=print, skip=()):
             os.unlink(os.path.join(out, n))
         except FileNotFoundError:
             pass
-    files = [(os.path.join(src, rel), size, off)
-             for (rel, size, _, is_dir), off in zip(entries, offs) if not is_dir]
+    files = ((os.path.join(src, rel), size, off)
+             for (rel, size, _, is_dir), off in zip(entries, offs) if not is_dir)
+    file_count = sum(not is_dir for _, _, _, is_dir in entries)
     log("romfs pack: %d files, %.2f GiB -> %s (%d part%s)" %
-        (len(files), total / (1 << 30), out, len(sizes), "" if len(sizes) == 1 else "s"))
-    fi = 0           # the next file to copy
-    left = 0         # bytes of file fi still to copy
+        (file_count, total / (1 << 30), out, len(sizes), "" if len(sizes) == 1 else "s"))
+    current = next(files, None)
+    left = 0
     src_f = None
-    pos = 0          # offset in the data
-    for k, part_size in enumerate(sizes):
-        tmp = os.path.join(out, "%d.o2n-part" % k)
-        end = pos + part_size
-        with open(tmp, "wb") as dst:
-            while pos < end:
-                if src_f is None and fi < len(files) and files[fi][2] <= pos:
-                    src_f = open(files[fi][0], "rb")
-                    left = files[fi][1]
-                if src_f is not None:
-                    n = min(left, end - pos, CHUNK)
-                    buf = src_f.read(n)
-                    if len(buf) != n:
-                        raise Error("%s changed while it was packed" % files[fi][0])
-                    dst.write(buf)
+    pos = 0
+    try:
+        for k, part_size in enumerate(sizes):
+            tmp = os.path.join(out, "%d.o2n-part" % k)
+            end = pos + part_size
+            with open(tmp, "wb") as dst:
+                while pos < end:
+                    if src_f is None and current is not None and current[2] <= pos:
+                        src_f = open(current[0], "rb")
+                        left = current[1]
+                    if src_f is not None:
+                        n = min(left, end - pos, CHUNK)
+                        buf = src_f.read(n)
+                        if len(buf) != n:
+                            raise Error("%s changed while it was packed" % current[0])
+                        dst.write(buf)
+                        pos += n
+                        left -= n
+                        if left == 0:
+                            src_f.close()
+                            src_f = None
+                            current = next(files, None)
+                        continue
+                    gap = (current[2] if current is not None else total) - pos
+                    n = min(gap, end - pos)
+                    dst.write(bytes(n))
                     pos += n
-                    left -= n
-                    if left == 0:
-                        src_f.close()
-                        src_f = None
-                        fi += 1
-                    continue
-                gap = (files[fi][2] if fi < len(files) else total) - pos
-                n = min(gap, end - pos)
-                dst.write(bytes(n))
-                pos += n
-        os.replace(tmp, os.path.join(out, str(k)))
-        log("romfs pack: part %d done (%d of %d)" % (k, k + 1, len(sizes)))
+            os.replace(tmp, os.path.join(out, str(k)))
+            log("romfs pack: part %d done (%d of %d)" % (k, k + 1, len(sizes)))
+    finally:
+        if src_f is not None:
+            src_f.close()
     for name in os.listdir(out):
         if name.isdigit() and int(name) >= len(sizes):
             os.unlink(os.path.join(out, name))  # a part of an earlier, larger pack
