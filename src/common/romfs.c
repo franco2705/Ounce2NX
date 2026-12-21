@@ -673,11 +673,19 @@ int o2n_rovl_parse(const uint8_t *d, size_t n, uint64_t pack_size, O2nRovlEntry 
     return (int)count;
 }
 
-uint64_t o2n_rovl_piece(const O2nRovl *ov, uint32_t n, uint32_t entry, uint64_t off, uint64_t len,
-                        uint64_t *pack, uint32_t *index)
+uint64_t o2n_rovl_piece_hint(const O2nRovl *ov, uint32_t n, uint32_t entry, uint64_t off,
+                             uint64_t len, uint32_t hint, uint64_t *pack, uint32_t *index)
 {
     *pack = UINT64_MAX;
     *index = UINT32_MAX;
+    /* A matching range is unique because the table has no overlaps. */
+    if (hint < n && ov[hint].entry == entry && off >= ov[hint].offset &&
+        off - ov[hint].offset < ov[hint].length) {
+        *pack = ov[hint].data + (off - ov[hint].offset);
+        *index = hint;
+        uint64_t left = ov[hint].length - (off - ov[hint].offset);
+        return left < len ? left : len;
+    }
     /* Find the first range for this entry whose end is after off. The
        overlay table is sorted by entry and offset, with no overlaps. */
     uint32_t lo = 0, hi = n;
@@ -703,4 +711,10 @@ uint64_t o2n_rovl_piece(const O2nRovl *ov, uint32_t n, uint32_t entry, uint64_t 
     *pack = r->data + in;
     *index = lo;
     return left < len ? left : len;
+}
+
+uint64_t o2n_rovl_piece(const O2nRovl *ov, uint32_t n, uint32_t entry, uint64_t off, uint64_t len,
+                        uint64_t *pack, uint32_t *index)
+{
+    return o2n_rovl_piece_hint(ov, n, entry, off, len, UINT32_MAX, pack, index);
 }
