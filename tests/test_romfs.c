@@ -134,8 +134,32 @@ static void test_prefix_boundaries(void)
     assert(o2n_romfs_build(collision, 2, &a, error, sizeof(error)) < 0);
 }
 
+static void test_overlay_paths(void)
+{
+    uint8_t pack[O2N_ROVL_HEADER + O2N_ROVL_ENTRY + 1] = {0};
+    O2nRovlEntry entry;
+    char err[128];
+    memcpy(pack, O2N_ROVL_MAGIC, 8);
+    o2n_wr32(pack + 8, 1);
+    o2n_wr32(pack + 12, O2N_ROVL_ENTRY);
+    uint8_t *e = pack + O2N_ROVL_HEADER;
+    /* One byte of file data immediately after the table. */
+    e[0x100] = 1;
+    e[0x110] = 1;
+    e[0x118] = (uint8_t)(sizeof(pack) - 1);
+    e[0x119] = (uint8_t)((sizeof(pack) - 1) >> 8);
+    const char *paths[] = {"a/b", "", "/a", "a/", "a//b", ".", "..", "a/../b", "a/./b"};
+    for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        memset(e, 0, O2N_ROVL_PATH);
+        memcpy(e, paths[i], strlen(paths[i]));
+        int result = o2n_rovl_parse(pack, sizeof(pack), sizeof(pack), &entry, 1, err, sizeof(err));
+        assert(i == 0 ? result == 1 : result < 0);
+    }
+}
+
 int main(void)
 {
+    test_overlay_paths();
     test_shuffled_build();
     test_prefix_boundaries();
     test_overlay_lookup();

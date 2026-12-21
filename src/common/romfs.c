@@ -694,7 +694,7 @@ int o2n_rovl_parse(const uint8_t *d, size_t n, uint64_t pack_size, O2nRovlEntry 
         while (pl < O2N_ROVL_PATH && e[pl]) {
             pl++;
         }
-        if (pl == 0 || pl == O2N_ROVL_PATH || e[0] == '/') {
+        if (pl == O2N_ROVL_PATH || !pack_path_ok((const char *)e, (uint32_t)pl)) {
             return rovl_err(err, errsz, "bad path", i);
         }
         o2n_memset(o->path, 0, sizeof(o->path));
