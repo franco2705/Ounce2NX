@@ -128,7 +128,10 @@ def read_profile(path):
         prof["title_id"] = int(prof["title_id"], 0)
     except ValueError:
         die("title_id is not a number: %r" % prof["title_id"])
-    prof["version"] = int(prof.get("version", "0") or "0", 0)
+    try:
+        prof["version"] = int(prof.get("version", "0") or "0", 0)
+    except ValueError:
+        die("version is not a number: %r" % prof["version"])
     for k in SAVE_KEYS:
         if prof.get(k):
             try:
@@ -223,15 +226,18 @@ def fix_nacp(path, tid, prof):
 def game_program_id(exefs):
     """Program ID in the dump's main.npdm (ACI0), or None."""
     try:
-        data = open(os.path.join(exefs, "main.npdm"), "rb").read()
+        with open(os.path.join(exefs, "main.npdm"), "rb") as f:
+            header = f.read(0x80)
+            if len(header) != 0x80 or header[:4] != b"META":
+                return None
+            aci_off = struct.unpack_from("<I", header, 0x70)[0]
+            f.seek(aci_off)
+            aci = f.read(0x18)
     except OSError:
         return None
-    if data[:4] != b"META" or len(data) < 0x80:
+    if len(aci) != 0x18 or aci[:4] != b"ACI0":
         return None
-    aci_off = struct.unpack_from("<I", data, 0x70)[0]
-    if data[aci_off:aci_off + 4] != b"ACI0":
-        return None
-    return struct.unpack_from("<Q", data, aci_off + 0x10)[0]
+    return struct.unpack_from("<Q", aci, 0x10)[0]
 
 
 def check_title_id(tid, exefs, local_ini):
