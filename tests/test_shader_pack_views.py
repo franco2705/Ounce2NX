@@ -11,6 +11,17 @@ spec.loader.exec_module(pack)
 
 
 class ShaderPackViewTests(unittest.TestCase):
+    def test_input_pairs_with_windows_drives(self):
+        import ntpath
+        import posixpath
+
+        self.assertEqual(pack.input_pair(r"C:\shaders:D:\metadata", ntpath.splitdrive),
+                         (r"C:\shaders", r"D:\metadata"))
+        self.assertEqual(pack.input_pair("dk:meta", posixpath.splitdrive), ("dk", "meta"))
+        self.assertEqual(pack.input_pair("a:meta", ntpath.splitdrive), ("a", "meta"))
+        with self.assertRaises(ValueError):
+            pack.input_pair("missing", ntpath.splitdrive)
+
     def test_pack_with_replaced_and_retained_modules(self):
         import json
         import subprocess
