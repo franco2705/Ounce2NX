@@ -49,16 +49,16 @@ void o2n_memset(void *dst, int value, size_t n)
     }
     uint64_t word = v * 0x0101010101010101ULL;
     while (n >= 32) {
-        uint64_t *p = (uint64_t *)(void *)d;
-        p[0] = word;
-        p[1] = word;
-        p[2] = word;
-        p[3] = word;
+        /* Fixed-size copies permit writes to objects of any effective type. */
+        __builtin_memcpy(d, &word, 8);
+        __builtin_memcpy(d + 8, &word, 8);
+        __builtin_memcpy(d + 16, &word, 8);
+        __builtin_memcpy(d + 24, &word, 8);
         d += 32;
         n -= 32;
     }
     while (n >= 8) {
-        *(uint64_t *)(void *)d = word;
+        __builtin_memcpy(d, &word, 8);
         d += 8;
         n -= 8;
     }
