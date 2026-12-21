@@ -88,6 +88,8 @@ def layout(entries):
     """(offset of each entry in the data, the data's size, the parts' sizes)."""
     offs, at = [], 0
     for _, size, _, is_dir in entries:
+        if size < 0:
+            raise Error("negative RomFS entry size")
         if is_dir:
             offs.append(0)
             continue
@@ -95,9 +97,11 @@ def layout(entries):
         offs.append(at)
         at += size
     total = max(at, ALIGN)  # at least one part, and parts are never empty
+    # Reject oversized inputs before constructing a potentially enormous list.
+    parts = (total + PART_SIZE - 1) // PART_SIZE
+    if parts > PART_MAX:
+        raise Error("%d parts of data, the runtime reads at most %d" % (parts, PART_MAX))
     sizes = [min(PART_SIZE, total - k) for k in range(0, total, PART_SIZE)]
-    if len(sizes) > PART_MAX:
-        raise Error("%d parts of data, the runtime reads at most %d" % (len(sizes), PART_MAX))
     return offs, total, sizes
 
 
