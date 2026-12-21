@@ -15704,11 +15704,15 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
         const RecHandle *r = pl;
         if (r->stage < NVN_STAGES) {
             if (op == OP_TEXTURE && r->slot < 32) {
-                rs->tex[r->stage][r->slot] = r->handle;
-                c2_touch(rs, r->stage, O2N_PACK_C2_TEX + 8 * r->slot);
+                if (rs->tex[r->stage][r->slot] != r->handle) {
+                    rs->tex[r->stage][r->slot] = r->handle;
+                    c2_touch(rs, r->stage, O2N_PACK_C2_TEX + 8 * r->slot);
+                }
             } else if (op == OP_IMAGE && r->slot < 8) {
-                rs->img[r->stage][r->slot] = r->handle;
-                c2_touch(rs, r->stage, O2N_PACK_C2_IMG + 8 * r->slot);
+                if (rs->img[r->stage][r->slot] != r->handle) {
+                    rs->img[r->stage][r->slot] = r->handle;
+                    c2_touch(rs, r->stage, O2N_PACK_C2_IMG + 8 * r->slot);
+                }
             }
             rs->gdirty |= gstage_bit(r->stage);
             rs->dirty |= NVN_DIRTY_GFX | NVN_DIRTY_COMPUTE;
@@ -15720,11 +15724,15 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
         const RecHandle *r = pl;
         if (r->stage < NVN_STAGES && r->slot < O2N_PACK_C2_SEP_SLOTS) {
             if (op == OP_SEP_TEXTURE) {
-                rs->septex[r->stage][r->slot] = (uint32_t)r->handle;
-                c2_touch(rs, r->stage, O2N_PACK_C2_SEPTEX + 8 * r->slot);
+                if (rs->septex[r->stage][r->slot] != (uint32_t)r->handle) {
+                    rs->septex[r->stage][r->slot] = (uint32_t)r->handle;
+                    c2_touch(rs, r->stage, O2N_PACK_C2_SEPTEX + 8 * r->slot);
+                }
             } else {
-                rs->sepsamp[r->stage][r->slot] = (uint32_t)r->handle;
-                c2_touch(rs, r->stage, O2N_PACK_C2_SEPSAMP + 8 * r->slot);
+                if (rs->sepsamp[r->stage][r->slot] != (uint32_t)r->handle) {
+                    rs->sepsamp[r->stage][r->slot] = (uint32_t)r->handle;
+                    c2_touch(rs, r->stage, O2N_PACK_C2_SEPSAMP + 8 * r->slot);
+                }
             }
             rs->gdirty |= gstage_bit(r->stage);
             rs->dirty |= NVN_DIRTY_GFX | NVN_DIRTY_COMPUTE;
