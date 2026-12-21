@@ -3249,7 +3249,7 @@ def cmd_job_watch(args):
         try:
             with open(log, "rb") as f:
                 f.seek(pos)
-                chunk = f.read()
+                chunk = f.read(1 << 16)
         except OSError:
             chunk = b""
         pos += len(chunk)
@@ -3258,6 +3258,8 @@ def cmd_job_watch(args):
             line, buf = buf.split(b"\n", 1)
             try:
                 o = json.loads(line.decode("utf-8", "replace"))
+                if not isinstance(o, dict):
+                    raise ValueError("log record is not an object")
             except ValueError:
                 o = {"t": "log", "level": "warn", "text": line.decode("utf-8", "replace")}
             t = o.get("t")
@@ -3267,6 +3269,8 @@ def cmd_job_watch(args):
                 emit("log", level="warn", text=o.get("text", ""))
         if not alive and not chunk:
             break
+        if len(chunk) == 1 << 16:
+            continue  # Drain a backlog without waiting between chunks.
         time.sleep(0.5)
     job = read_job(folder)
     if job.get("state") == "failed":
