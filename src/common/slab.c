@@ -115,13 +115,16 @@ void *o2n_slab_alloc(O2nSlab *s, size_t align, size_t size)
     if (size == 0) {
         size = 1;
     }
-    if (align > O2N_SLAB_PAGE || (align & (align - 1)) != 0 || !s->base) {
-        s->fails++;
-        return NULL;
-    }
     size_t need = size > align ? size : align;
     void *out = NULL;
     o2n_spin_lock(&s->lock);
+    /* Bound the request before rounding or narrowing the page count. */
+    if (align > O2N_SLAB_PAGE || (align & (align - 1)) != 0 || !s->base ||
+        need > ((size_t)s->pages << O2N_SLAB_PAGE_SHIFT)) {
+        s->fails++;
+        o2n_spin_unlock(&s->lock);
+        return NULL;
+    }
     if (need <= O2N_SLAB_PAGE / 2) {
         unsigned c = class_of(need);
         if (!s->free_list[c]) {
