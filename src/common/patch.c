@@ -252,7 +252,8 @@ int o2n_patch_branches(O2nPatch *patches, uint32_t count, O2nPatchTextFn text, v
         uint32_t ssize = 0, tsize = 0;
         uint64_t site = text(ctx, p->module, &ssize);
         uint64_t tgt = text(ctx, p->target, &tsize);
-        if (!site || p->offset >= ssize || !tgt || p->target_offset >= tsize) {
+        if (!site || p->offset >= ssize || p->offset > UINT64_MAX - site ||
+            !tgt || p->target_offset >= tsize || p->target_offset > UINT64_MAX - tgt) {
             o2n_snprintf(err, errsz, "patch %s+0x%x: no code at it or at its branch target %s+0x%x",
                          p->module, p->offset, p->target, p->target_offset);
             return -1;

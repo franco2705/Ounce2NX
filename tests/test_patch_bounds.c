@@ -10,6 +10,13 @@ void o2n_log(int level, const char *fmt, ...)
     (void)fmt;
 }
 
+static uint64_t near_end_text(void *ctx, const char *module, uint32_t *size)
+{
+    (void)ctx;
+    *size = 16;
+    return strcmp(module, "main") == 0 ? UINT64_MAX - 3 : 4;
+}
+
 int main(void)
 {
     O2nPatch patch;
@@ -17,6 +24,13 @@ int main(void)
     assert(!o2n_patch_parse("cave+0x4000 0x0 0x1", &patch));
     assert(!o2n_patch_parse("main+0x0 0x0 b:cave+0xfffffffc", &patch));
     assert(o2n_patch_parse("main+0xfffffffc 0x0 0x1", &patch));
+    char branch_error[160];
+    assert(o2n_patch_parse("main+0x4 0x0 b:other+0x0", &patch));
+    assert(o2n_patch_branches(&patch, 1, near_end_text, NULL,
+                              branch_error, sizeof(branch_error)) < 0);
+    assert(o2n_patch_parse("other+0x0 0x0 b:main+0x4", &patch));
+    assert(o2n_patch_branches(&patch, 1, near_end_text, NULL,
+                              branch_error, sizeof(branch_error)) < 0);
     uint32_t word;
     assert(o2n_patch_branch(0x8000000, 0, false, &word) && word == 0x16000000);
     assert(o2n_patch_branch(0, 0x7fffffc, true, &word) && word == 0x95ffffff);
