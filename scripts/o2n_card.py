@@ -81,6 +81,12 @@ def checked_range(path, base, size):
 def copy_range(src, base, size, dst, progress=None):
     """size bytes of the file src from base into a new file dst."""
     size = checked_range(src, base, size)
+    try:
+        same = os.path.samefile(src, dst)
+    except FileNotFoundError:
+        same = False
+    if same:
+        raise CardError("source and destination are the same file: %s" % src)
     with open(src, "rb") as f, open(dst, "wb") as o:
         f.seek(base)
         left = size

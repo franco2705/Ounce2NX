@@ -1,4 +1,5 @@
 """Invalid transfer ranges must not truncate a destination."""
+import os
 import sys
 from pathlib import Path
 import tempfile
@@ -23,3 +24,13 @@ class CardRangeTests(unittest.TestCase):
             self.assertEqual(card.checked_range(src, 4, None), 0)
             with self.assertRaises(card.CardError):
                 card.checked_range(src, 5, None)
+
+    def test_copy_rejects_same_file_and_hardlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, link = Path(tmp) / "src", Path(tmp) / "link"
+            src.write_bytes(b"keep")
+            os.link(src, link)
+            for dst in (src, link):
+                with self.subTest(dst=dst), self.assertRaises(card.CardError):
+                    card.copy_range(src, 0, 4, dst)
+                self.assertEqual(src.read_bytes(), b"keep")
