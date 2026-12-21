@@ -46,13 +46,15 @@ def owned(path):
 
 
 def file_sha256(f, offset, length):
+    if offset < 0 or length < 0:
+        raise CardError("negative file range")
     h = hashlib.sha256()
     f.seek(offset)
     left = length
     while left > 0:
         b = f.read(min(left, 1 << 20))
         if not b:
-            break
+            raise CardError("file ended before the requested range was hashed")
         h.update(b)
         left -= len(b)
     return h.hexdigest()
@@ -379,6 +381,8 @@ class FtpCard(Card):
             self.ftp.voidresp()  # 226, or 426 because the transfer was cut short
         except Exception:
             pass
+        if left:
+            raise CardError("FTP read ended before the requested range was hashed: %s" % path)
         return h.hexdigest()
 
     def holds(self, local, base, size, path, full):
