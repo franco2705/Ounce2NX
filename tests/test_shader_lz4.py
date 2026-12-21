@@ -5,6 +5,7 @@ import struct
 import tempfile
 from pathlib import Path
 import unittest
+import zlib
 from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location(
@@ -44,6 +45,22 @@ class ShaderLz4Tests(unittest.TestCase):
             path.write_bytes(header + b"abcdefghijkl")
             with self.assertRaises(ValueError):
                 extract.nso_image(path)
+
+    def test_kt_chunk_lengths(self):
+        def archive(data, expected, compressed):
+            chunk = struct.pack("<I", len(data)) + data if compressed else data
+            header = struct.pack("<IIII", 0x10000, 1, expected, len(chunk))
+            return header + bytes(128 - len(header)) + chunk
+
+        payload = b"A" * 1000
+        packed = zlib.compress(payload)
+        self.assertEqual(extract.kt_gz(archive(packed, len(payload), True)), payload)
+        self.assertEqual(extract.kt_gz(archive(payload, len(payload), False)), payload)
+        self.assertIsNone(extract.kt_gz(archive(packed, 999, True)))
+        self.assertIsNone(extract.kt_gz(archive(packed[:-1], len(payload), True)))
+        damaged = bytearray(archive(packed, len(payload), True))
+        struct.pack_into("<I", damaged, 128, len(packed) + 1)
+        self.assertIsNone(extract.kt_gz(damaged))
 
     def test_short_final_idrk_lz4_block(self):
         block = struct.pack("<H", 2) + bytes(8) + b"\x10A"

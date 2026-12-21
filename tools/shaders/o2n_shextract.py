@@ -624,14 +624,23 @@ def kt_gz(d):
     for i, s in enumerate(sizes):
         if o + s > len(d):
             return None
-        if s == min(cs, tot - i * cs):
+        expected = min(cs, tot - i * cs)
+        if s == expected:
             out.append(bytes(d[o:o + s]))
         else:
+            if s < 4:
+                return None
             ln = struct.unpack_from("<I", d, o)[0]
+            if ln > s - 4:
+                return None
             try:
-                out.append(zlib.decompress(d[o + 4:o + 4 + ln]))
+                stream = zlib.decompressobj()
+                chunk = stream.decompress(d[o + 4:o + 4 + ln], expected + 1)
             except zlib.error:
                 return None
+            if len(chunk) != expected or not stream.eof:
+                return None
+            out.append(chunk)
         o = (o + s + 0x7F) & ~0x7F
     return b"".join(out)
 
