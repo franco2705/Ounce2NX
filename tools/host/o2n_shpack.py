@@ -401,7 +401,7 @@ def read_pack_index(f, path):
     return word, index
 
 
-def read_pack(path):
+def read_pack(path, exclude=()):
     """({key: raw entry}, [header scratch word of each part]) of a pack and
     its later parts; ValueError when it is missing or not a pack."""
     out, words = {}, []
@@ -415,18 +415,21 @@ def read_pack(path):
             word, index = read_pack_index(f, p)
             words.append(word)
             for key, off, size in index:
+                name = "%016x" % key
+                if name in exclude or name in out:
+                    continue
                 f.seek(off)
                 b = f.read(size)
                 if len(b) != size:
                     raise ValueError("%s: cut short" % p)
-                out.setdefault("%016x" % key, b)
+                out[name] = b
     return out, words
 
 
-def base_entries(path):
+def base_entries(path, exclude=()):
     """{key: raw entry} of a pack and its later parts."""
     try:
-        return read_pack(path)[0]
+        return read_pack(path, exclude)[0]
     except ValueError as e:
         sys.exit(str(e))
 
@@ -605,7 +608,7 @@ def main():
             chosen[key] = (json.load(open(mp)), d)
     kept = {}
     if base:
-        kept = {k: b for k, b in base_entries(base).items() if k not in chosen}
+        kept = base_entries(base, chosen)
     keys = sorted(set(chosen) | set(kept), key=lambda k: int(k, 16))
     if not keys:
         sys.exit("no shaders")
