@@ -1,11 +1,44 @@
 /* Content discovery must interpret title IDs like the game config reader. */
 #include "o2n/content.h"
+#include "o2n/dump.h"
 
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+static void test_update_names(const char *root, const char *game)
+{
+    char updates[192], version[224], exefs[256], mainfile[288], err[128];
+    O2nDump dump;
+    snprintf(updates, sizeof(updates), "%s/updates", game);
+    assert(mkdir(updates, 0700) == 0);
+    const char *names[] = {"099", "2"};
+    for (unsigned i = 0; i < 2; i++) {
+        snprintf(version, sizeof(version), "%s/%s", updates, names[i]);
+        snprintf(exefs, sizeof(exefs), "%s/exefs", version);
+        snprintf(mainfile, sizeof(mainfile), "%s/main", exefs);
+        assert(mkdir(version, 0700) == 0 && mkdir(exefs, 0700) == 0);
+        FILE *f = fopen(mainfile, "w");
+        assert(f);
+        fclose(f);
+    }
+    /* Discovery can report missing NPDM after selecting the version. */
+    o2n_dump_discover(game, &dump, err, sizeof(err));
+    assert(dump.exefs_version == 2);
+    O2nContent content;
+    assert(o2n_content_read(root, "test", &content, err, sizeof(err)) == 0);
+    assert(content.count == 1 && content.v[0].number == 2);
+
+    for (unsigned i = 0; i < 2; i++) {
+        snprintf(version, sizeof(version), "%s/%s", updates, names[i]);
+        snprintf(exefs, sizeof(exefs), "%s/exefs", version);
+        snprintf(mainfile, sizeof(mainfile), "%s/main", exefs);
+        assert(unlink(mainfile) == 0 && rmdir(exefs) == 0 && rmdir(version) == 0);
+    }
+    assert(rmdir(updates) == 0);
+}
 
 int main(void)
 {
@@ -23,5 +56,6 @@ int main(void)
     fclose(f);
     assert(o2n_content_read(root, "test", &content, err, sizeof(err)) == 0);
     assert(content.title_id == 0x1234);
+    test_update_names(root, game);
     assert(unlink(ini) == 0 && rmdir(game) == 0 && rmdir(games) == 0 && rmdir(root) == 0);
 }

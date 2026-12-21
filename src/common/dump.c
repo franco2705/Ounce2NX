@@ -41,8 +41,8 @@ static bool child_file(const char *dir, const char *name)
 
 static bool parse_version(const char *s, uint32_t *out)
 {
-    if (!*s) {
-        return false;
+    if (!*s || (*s == '0' && s[1])) {
+        return false; /* Version folders use canonical decimal names. */
     }
     uint64_t v = 0;
     for (; *s; s++) {

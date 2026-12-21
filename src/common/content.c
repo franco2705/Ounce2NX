@@ -87,6 +87,9 @@ static bool parse_dir(const char *dir, bool *update, uint32_t *number, uint32_t 
     } else if (strncmp(p, "updates/", 8) == 0) {
         p += 8;
         const char *digits = p;
+        if (*p == '0' && p[1] >= '0' && p[1] <= '9') {
+            return false;
+        }
         uint64_t v = 0;
         for (; *p >= '0' && *p <= '9'; p++) {
             v = v * 10 + (uint64_t)(*p - '0');
